@@ -3,10 +3,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
+    // المدير: حساب بريد وكلمة مرور أنشأه المالك من لوحة Firebase، ومعرّفه مسجّل في adminList/main
     function isAdmin() {
       return signed()
+        && request.auth.token.firebase.sign_in_provider == 'password'
         && request.auth.token.email in ['admin1@rafdates.app', 'admin2@rafdates.app']
-        && request.auth.token.firebase.sign_in_provider == 'password';
+        && exists(/databases/$(database)/documents/adminList/main)
+        && request.auth.uid in get(/databases/$(database)/documents/adminList/main).data.uids;
     }
     function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function isSeller() { return signed() && me().get('sellerStatus', 'none') == 'approved'; }
@@ -49,7 +52,12 @@ service cloud.firestore {
                         && (request.resource.data.get('sellerStatus', 'none') == resource.data.get('sellerStatus', 'none')
                             || (resource.data.get('sellerStatus', 'none') in ['none', 'rejected']
                                 && request.resource.data.sellerStatus == 'pending')));
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || (signed() && request.auth.uid == uid);
+    }
+
+    // قائمة معرّفات المديرين: تُعدّل من لوحة Firebase فقط
+    match /adminList/{id} {
+      allow read, write: if false;
     }
 
     match /orders/{id} {
@@ -61,7 +69,7 @@ service cloud.firestore {
       allow update: if isAdmin()
                     || (signed() && resource.data.uid == request.auth.uid && resource.data.status == 'new'
                         && request.resource.data.status == 'cancelled' && onlyKeys(['status', 'history']));
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || (signed() && resource.data.uid == request.auth.uid);
     }
 
     match /coupons/{code} {

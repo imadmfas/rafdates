@@ -469,3 +469,4 @@ html[data-fs="3"] .tiles { grid-template-columns: repeat(2, 1fr); }
 html[data-fs="3"] .grid { grid-template-columns: 1fr; }
 html[data-fs="3"] .hscroll .pcard { flex-basis: 72vw; }
 html[data-fs="3"] .kpis { grid-template-columns: 1fr; }
+.lrow.danger, .lrow.danger span { color: var(--danger); }

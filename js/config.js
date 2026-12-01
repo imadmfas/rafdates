@@ -2,12 +2,12 @@
 // 1) الصق هنا إعدادات مشروع Firebase (Project settings > Your apps > Web app).
 //    ما دام apiKey فارغًا يعمل المتجر في «الوضع التجريبي» داخل المتصفح فقط.
 export const FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyC57It43Qy79ivvJ7zY016DVdWFAkemVEw",
+  authDomain: "rafdates.firebaseapp.com",
+  projectId: "rafdates",
+  storageBucket: "rafdates.firebasestorage.app",
+  messagingSenderId: "755141189489",
+  appId: "1:755141189489:web:afc15d7de22f3dc52960d0"
 };
 
 // 2) حسابا الإدارة (يُنشآن في Firebase > Authentication > Users بالبريد وكلمة المرور)

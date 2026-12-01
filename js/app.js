@@ -563,6 +563,7 @@ R.account = () => {
       /iphone|ipad/i.test(navigator.userAgent) && !navigator.standalone ? `<p class="hint">${icon("download")} لتثبيت التطبيق على آيفون: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p>` : ""}
     <a href="#" class="lrow" data-act="terms">${icon("info")}<span>الشروط والخصوصية والاسترجاع</span>${icon("next")}</a>
     <button class="lrow" data-act="logout">${icon("logout")}<span>تسجيل الخروج</span>${icon("next")}</button>
+    ${S.user && !S.user.isAdmin ? `<button class="lrow danger" data-act="deleteAccount">${icon("info")}<span>حذف حسابي نهائيًّا</span>${icon("next")}</button>` : ""}
   </div>
   <button class="admin-key inline" data-act="adminLogin">${icon("shield")}<span>دخول المدير</span></button>
   <p class="ver muted">${STORE.name} • الإصدار ١٫٠</p>`, "account");
@@ -819,6 +820,11 @@ const ACT = {
   },
   adminLogin: adminLoginSheet,
   async logout() { if (await ask("هل تريد تسجيل الخروج؟", "خروج")) { await db.logout(); location.hash = "#/"; } },
+  async deleteAccount() {
+    if (!(await ask("سيُحذف حسابك وبياناتك وطلباتك نهائيًّا ولا يمكن التراجع. هل تريد المتابعة؟", "احذف نهائيًّا"))) return;
+    try { await db.deleteAccount(S.user.uid); toast("حُذف حسابك وبياناتك نهائيًّا"); location.hash = "#/"; }
+    catch (e) { console.error(e); toast("تعذّر حذف الحساب، حاول مرة أخرى", "err"); }
+  },
   back(el) { if (el.dataset.href) location.hash = el.dataset.href; else if (history.length > 1) history.back(); else location.hash = "#/"; },
   async fav(el) {
     const id = el.dataset.id, i = S.favs.indexOf(id);

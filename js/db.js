@@ -52,6 +52,11 @@ function demoImpl() {
       set("session", s); emit(); return s;
     },
     async logout() { set("session", null); emit(); },
+    async deleteAccount(uid) {
+      const u = get("users", {}); delete u[uid]; set("users", u);
+      set("orders", get("orders", []).filter(o => o.uid !== uid));
+      set("session", null); emit();
+    },
     async getUser(uid) { return get("users", {})[uid] || null; },
     async saveUser(uid, data) { const u = get("users", {}); u[uid] = { ...(u[uid] || {}), ...data, uid }; set("users", u); return u[uid]; },
     async listUsers() { return Object.values(get("users", {})); },
@@ -140,6 +145,16 @@ async function fbImpl() {
       if (!ok) { await A.signOut(auth); throw new Error("هذا الحساب مفعّل على جهازين مسبقًا. اطلب من المدير الآخر تصفير أجهزتك."); }
     },
     logout: () => A.signOut(auth),
+    async deleteAccount(uid) {
+      const u = auth.currentUser;
+      if (!u) return;
+      // تأكيد الهوية بجوجل قبل الحذف (شرط Firebase لحذف الحساب)
+      await A.reauthenticateWithPopup(u, new A.GoogleAuthProvider());
+      const mine = await list(query(collection(db, "orders"), where("uid", "==", uid)));
+      for (const o of mine) await deleteDoc(doc(db, "orders", o.id));
+      await deleteDoc(doc(db, "users", uid)).catch(() => {});
+      await A.deleteUser(u);
+    },
     getUser: uid => one(doc(db, "users", uid)),
     async saveUser(uid, data) { await setDoc(doc(db, "users", uid), { ...data, uid }, { merge: true }); return one(doc(db, "users", uid)); },
     listUsers: () => list(collection(db, "users")),
