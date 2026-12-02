@@ -1,5 +1,5 @@
 import { initDB, db, DEMO, DEVICE_ID } from "./db.js";
-import { STORE, ADMINS } from "./config.js";
+import { STORE, ADMINS, GUEST_MODE } from "./config.js";
 import { CATEGORIES, GOVERNORATES, ORDER_STATUSES, CANCELLED } from "./data.js";
 import { icon, logo, productArt, desertScene } from "./art.js";
 
@@ -237,7 +237,7 @@ R.home = () => {
   const greet = hour < 12 ? "صباح الخير" : hour < 18 ? "مساء النور" : "مساء الخير";
   setView(`
   <div class="announce"><div class="marq">${esc(st.announcement)} ✦ ${esc(st.announcement)} ✦</div></div>
-  <section class="hello"><h2>${greet}، ${esc((S.profile?.name || S.user.name || "").split(" ")[0])}</h2><p>شنو تحب تطلب اليوم؟</p></section>
+  <section class="hello"><h2>${greet}${S.user.isGuest && !S.profile?.name ? "، أهلًا بك" : "، " + esc((S.profile?.name || S.user.name || "").split(" ")[0])}</h2><p>شنو تحب تطلب اليوم؟</p></section>
   <a href="#/search" class="searchbar">${icon("search")}<span>ابحث: برحي، خستاوي، دبس…</span>${icon("mic")}</a>
   <section class="hero">
     <div class="slides" id="slides">${st.banners.map((b, i) => `
@@ -363,6 +363,7 @@ async function loadReviews(p) {
 }
 
 function reviewSheet(id) {
+  if (!S.user.uid) return toast("إضافة الآراء متاحة قريبًا", "err");
   const p = prodById(id); let st = 5;
   const w = sheet(`<h3 class="sheet-title">رأيك في ${esc(p.name)}</h3>
     <div class="rate-pick" id="rp">${[1, 2, 3, 4, 5].map(i => `<button data-v="${i}" class="on" aria-label="${i}">★</button>`).join("")}</div>
@@ -473,15 +474,32 @@ R.checkout = () => {
       subtotal: t.sub, discount: t.disc, coupon: S.coupon?.code || "", delivery: t.fee, total: t.total,
       status: "new", history: [{ s: "new", at: now }], createdAt: now
     };
+    if (!S.user.uid) return orderViaWhatsApp(order);
     try {
       const o = await db.createOrder(order);
       for (const l of t.lines) db.patchProduct(l.p.id, { sold: (l.p.sold || 0) + l.qty }).catch(() => {});
       S.profile = await db.saveUser(S.user.uid, { address, name: order.name, phone: order.phone });
       S.cart = []; S.coupon = null; saveCart();
       location.hash = "#/success/" + o.id;
-    } catch (err) { console.error(err); toast("تعذّر إرسال الطلب، تحقق من الإنترنت", "err"); btn.disabled = false; btn.innerHTML = `${icon("check")}<span>تأكيد الطلب</span>`; }
+    } catch (err) {
+      console.error(err);
+      if (S.user.isGuest && navigator.onLine) return orderViaWhatsApp(order);
+      toast("تعذّر إرسال الطلب، تحقق من الإنترنت", "err"); btn.disabled = false; btn.innerHTML = `${icon("check")}<span>تأكيد الطلب</span>`; }
   };
 };
+
+// طريق احتياطي للزائر: إرسال الطلب كاملًا برسالة واتساب إلى المتجر
+function orderViaWhatsApp(o) {
+  const lines = o.items.map(i => `• ${i.name} (${i.opt}) × ${i.qty} = ${moneyTxt(i.price * i.qty)}`).join("\n");
+  const msg = `طلب جديد من ${STORE.name} — ${o.number}\n${lines}\n${o.discount ? `الخصم: ${moneyTxt(o.discount)}\n` : ""}التوصيل: ${o.delivery ? moneyTxt(o.delivery) : "مجاني"}\nالإجمالي: ${moneyTxt(o.total)}\n\nالاسم: ${o.name}\nالموبايل: ${o.phone}\nالعنوان: ${o.address.gov}، ${o.address.area}${o.address.landmark ? "، قرب " + o.address.landmark : ""}\nالوقت المفضل: ${o.time}${o.notes ? "\nملاحظات: " + o.notes : ""}\nالدفع: عند الاستلام`;
+  window.open(`https://wa.me/${S.settings.whatsapp || STORE.whatsapp}?text=${encodeURIComponent(msg)}`, "_blank");
+  S.cart = []; S.coupon = null; saveCart();
+  setView(`<div class="success"><div class="ok-ring">${icon("whatsapp")}</div><h1>أكمل طلبك في واتساب</h1>
+    <p>فتحنا لك رسالة فيها تفاصيل طلبك كاملة، اضغط «إرسال» في واتساب ليصلنا.</p><div class="onum">${esc(o.number)}</div>
+    <a class="btn big primary" target="_blank" rel="noopener" href="https://wa.me/${S.settings.whatsapp || STORE.whatsapp}?text=${encodeURIComponent(msg)}">${icon("whatsapp")}<span>فتح واتساب مرة أخرى</span></a>
+    <a href="#/" class="btn ghost">العودة للرئيسية</a></div>`, "", { noNav: true });
+  confetti();
+}
 
 R.success = async id => {
   const o = await db.getOrder(id);
@@ -508,7 +526,7 @@ const orderCard = (o, admin = false) => {
 
 R.orders = async () => {
   setView(`${back("طلباتي")}<div class="pad" id="ol"><div class="skel"></div><div class="skel"></div></div>`, "orders");
-  const l = (await db.listMyOrders(S.user.uid).catch(() => [])).sort((a, b) => b.createdAt - a.createdAt);
+  const l = (S.user.uid ? await db.listMyOrders(S.user.uid).catch(() => []) : []).sort((a, b) => b.createdAt - a.createdAt);
   checkStatusChanges(l);
   $("#ol").innerHTML = l.map(o => orderCard(o)).join("") || empty("gift", "لا توجد طلبات بعد", "طلباتك ستظهر هنا مع حالتها", `<a href="#/" class="btn big primary">ابدأ التسوق</a>`);
 };
@@ -546,8 +564,8 @@ R.account = () => {
   setView(`
   <div class="prof card">
     <div class="avatar">${u.photo ? `<img src="${esc(u.photo)}" alt="" referrerpolicy="no-referrer">` : icon("user")}</div>
-    <div><h2>${esc(p.name || u.name)}</h2><p class="muted" dir="ltr">${esc(p.phone || "")}</p><small class="muted">${esc(u.email || "")}</small></div>
-    <button class="iconbtn" data-act="editProfile" aria-label="تعديل">${icon("edit")}</button>
+    <div><h2>${esc(p.name || (u.isGuest ? "أهلًا بك زائرًا" : u.name))}</h2><p class="muted" dir="ltr">${esc(p.phone || "")}</p><small class="muted">${u.isGuest ? "تتسوّق الآن دون تسجيل" : esc(u.email || "")}</small></div>
+    ${u.uid ? `<button class="iconbtn" data-act="editProfile" aria-label="تعديل">${icon("edit")}</button>` : ""}
   </div>
   <div class="tiles">
     <a href="#/orders" class="tile">${icon("bag")}<b>طلباتي</b></a>
@@ -562,8 +580,8 @@ R.account = () => {
     ${S.installEvt ? `<button class="btn big ghost" data-act="install">${icon("download")}<span>تثبيت التطبيق على الشاشة</span></button>` :
       /iphone|ipad/i.test(navigator.userAgent) && !navigator.standalone ? `<p class="hint">${icon("download")} لتثبيت التطبيق على آيفون: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p>` : ""}
     <a href="#" class="lrow" data-act="terms">${icon("info")}<span>الشروط والخصوصية والاسترجاع</span>${icon("next")}</a>
-    <button class="lrow" data-act="logout">${icon("logout")}<span>تسجيل الخروج</span>${icon("next")}</button>
-    ${S.user && !S.user.isAdmin ? `<button class="lrow danger" data-act="deleteAccount">${icon("info")}<span>حذف حسابي نهائيًّا</span>${icon("next")}</button>` : ""}
+    ${u.isGuest ? "" : `<button class="lrow" data-act="logout">${icon("logout")}<span>تسجيل الخروج</span>${icon("next")}</button>`}
+    ${S.user && !S.user.isAdmin && !u.isGuest ? `<button class="lrow danger" data-act="deleteAccount">${icon("info")}<span>حذف حسابي نهائيًّا</span>${icon("next")}</button>` : ""}
   </div>
   <button class="admin-key inline" data-act="adminLogin">${icon("shield")}<span>دخول المدير</span></button>
   <p class="ver muted">${STORE.name} • الإصدار ١٫٠</p>`, "account");
@@ -593,6 +611,7 @@ R.favs = () => {
 // ================= البائع =================
 R.seller = async () => {
   const p = S.profile || {};
+  if (S.user.isGuest && !S.user.uid) return setView(`${back("بِع معنا", "#/account")}<div class="empty">${productArt("gift", false)}<h2>البيع في رافديت قريبًا</h2><p>تواصل معنا على واتساب لعرض منتجاتك.</p><a class="btn big primary" target="_blank" rel="noopener" href="https://wa.me/${S.settings.whatsapp || STORE.whatsapp}?text=${encodeURIComponent("أرغب بالبيع في رافديت")}">${icon("whatsapp")}<span>راسلنا</span></a></div>`, "account");
   if (p.sellerStatus === "approved") {
     setView(`${back("متجري", "#/account")}<div class="pad"><a href="#/seller/new" class="btn big primary">${icon("plus")}<span>إضافة منتج جديد</span></a></div><div class="pad" id="sl"><div class="skel"></div></div>`, "account");
     const [prods, orders] = await Promise.all([db.listProducts({ sellerId: S.user.uid }), db.listSellerOrders(S.user.uid).catch(() => [])]);
@@ -928,7 +947,7 @@ async function refreshProducts(all = false) { S.products = await db.listProducts
 
 function route() {
   if (!S.user) return welcome();
-  if (!S.user.isAdmin && !S.profile?.phone) return phoneGate();
+  if (!S.user.isAdmin && !S.user.isGuest && !S.profile?.phone) return phoneGate();
   if (!$("#view")) shell();
   closeSheet();
   const [path, qs] = (location.hash.slice(2) || "").split("?");
@@ -953,8 +972,12 @@ async function boot() {
   S.settings ||= (await import("./data.js")).DEFAULT_SETTINGS;
   let first = true;
   db.onAuth(async u => {
+    if (!u && GUEST_MODE) {
+      try { await db.guestLogin(); return; } // سيُستدعى onAuth مجددًا بالزائر
+      catch (e) { console.warn("guest auth", e); u = { uid: "", name: "زائر", email: "", photo: "", isAdmin: false, isGuest: true }; }
+    }
     S.user = u;
-    if (u && !u.isAdmin) {
+    if (u && !u.isAdmin && u.uid) {
       S.profile = await db.getUser(u.uid).catch(() => null);
       if (S.profile?.favs?.length) { S.favs = [...new Set([...S.favs, ...S.profile.favs])]; ls.set("rd_favs", S.favs); }
     } else S.profile = null;

@@ -52,6 +52,11 @@ function demoImpl() {
       set("session", s); emit(); return s;
     },
     async logout() { set("session", null); emit(); },
+    async guestLogin() {
+      let id = get("guest_id", null); if (!id) { id = "guest_" + Date.now().toString(36); set("guest_id", id); }
+      const s = { uid: id, name: "زائر", email: "", photo: "", isAdmin: false, isGuest: true };
+      set("session", s); emit(); return s;
+    },
     async deleteAccount(uid) {
       const u = get("users", {}); delete u[uid]; set("users", u);
       set("orders", get("orders", []).filter(o => o.uid !== uid));
@@ -122,6 +127,7 @@ async function fbImpl() {
     onAuth(cb) {
       A.onAuthStateChanged(auth, async u => {
         if (!u) return cb(null);
+        if (u.isAnonymous) return cb({ uid: u.uid, name: "زائر", email: "", photo: "", isAdmin: false, isGuest: true });
         const adm = adminByEmail(u.email) && u.providerData.some(p => p.providerId === "password");
         if (adm) {
           const ok = await checkAdminDevice(u).catch(() => false);
@@ -145,6 +151,7 @@ async function fbImpl() {
       if (!ok) { await A.signOut(auth); throw new Error("هذا الحساب مفعّل على جهازين مسبقًا. اطلب من المدير الآخر تصفير أجهزتك."); }
     },
     logout: () => A.signOut(auth),
+    guestLogin: () => A.signInAnonymously(auth),
     async deleteAccount(uid) {
       const u = auth.currentUser;
       if (!u) return;

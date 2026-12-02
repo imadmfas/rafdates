@@ -17,6 +17,9 @@ export const ADMINS = [
   { key: "admin2", email: "admin2@rafdates.app", name: "المدير الثاني" }
 ];
 
+// مؤقتًا: يدخل الزائر مباشرة بلا تسجيل ولا غوغل. اجعلها false لإعادة الدخول بغوغل.
+export const GUEST_MODE = true;
+
 // عدد الأجهزة المسموح بها لكل حساب إدارة
 export const MAX_ADMIN_DEVICES = 2;
 
