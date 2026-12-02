@@ -2,6 +2,8 @@ import { initDB, db, DEMO, DEVICE_ID } from "./db.js";
 import { STORE, ADMINS, GUEST_MODE } from "./config.js";
 import { CATEGORIES, GOVERNORATES, ORDER_STATUSES, CANCELLED } from "./data.js";
 import { icon, logo, productArt, desertScene } from "./art.js";
+import { t, setLang, isEN } from "./i18n.js";
+import { installB2B } from "./b2b.js";
 
 // ================= أدوات عامة =================
 const $ = (s, r = document) => r.querySelector(s);
@@ -46,7 +48,8 @@ const prodById = id => S.products.find(p => p.id === id);
 function applyPrefs() {
   document.documentElement.dataset.fs = S.prefs.fs;
   document.documentElement.dataset.theme = S.prefs.dark ? "dark" : "light";
-  $('meta[name="theme-color"]').content = S.prefs.dark ? "#1a120b" : "#2f6b3a";
+  setLang(S.prefs.lang || "ar");
+  $('meta[name="theme-color"]').content = S.prefs.dark ? "#06182e" : "#082E57";
 }
 
 // ================= واجهات مساعدة =================
@@ -136,18 +139,19 @@ const back = (title, href = "") => `<div class="pagehead"><button class="iconbtn
 function shell() {
   $("#app").innerHTML = `
   <header class="top">
-    <a href="#/" class="brand">${logo(42)}<span><b>${STORE.name}</b><small>${STORE.tagline}</small></span></a>
-    <a href="#/search" class="iconbtn" aria-label="بحث">${icon("search")}</a>
+    <a href="#/" class="brand">${logo(46)}<span><b class="arw">رافـديت</b><small class="lat">RAFDATE</small></span></a>
+    <button class="iconbtn langbtn" data-act="lang" aria-label="Language">${isEN() ? "ع" : "EN"}</button>
+    <a href="#/notifs" class="iconbtn" aria-label="${t("الإشعارات")}">${icon("bell")}<span class="cart-badge msg-badge" hidden></span></a>
     <a href="#/cart" class="iconbtn cart-btn" aria-label="السلة">${icon("cart")}<span class="cart-badge" hidden></span></a>
   </header>
   ${DEMO ? `<div class="demo-bar">${icon("info")} وضع تجريبي: البيانات محفوظة في هذا الجهاز فقط حتى ربط Firebase</div>` : ""}
   <main id="view"></main>
   <nav class="nav">
-    <a href="#/" data-tab="home">${icon("home")}<span>الرئيسية</span></a>
-    <a href="#/cats" data-tab="cats">${icon("grid")}<span>الأقسام</span></a>
-    <a href="#/cart" data-tab="cart" class="cart-btn">${icon("cart")}<span>السلة</span><span class="cart-badge" hidden></span></a>
-    <a href="#/orders" data-tab="orders">${icon("bag")}<span>طلباتي</span></a>
-    <a href="#/account" data-tab="account">${icon("user")}<span>حسابي</span></a>
+    <a href="#/" data-tab="home">${icon("home")}<span>${t("الرئيسية")}</span></a>
+    <a href="#/market" data-tab="market">${icon("grid")}<span>${t("السوق")}</span></a>
+    <a href="#/agent" data-tab="agent" class="nav-agent"><span class="nag">${icon("bot")}</span><span>${t("الوكيل")}</span></a>
+    <a href="#/inbox" data-tab="inbox">${icon("chat")}<span>${t("الرسائل")}</span><span class="cart-badge msg-badge" hidden></span></a>
+    <a href="#/account" data-tab="account">${icon("user")}<span>${t("حسابي")}</span></a>
   </nav>`;
   updateBadge();
 }
@@ -228,7 +232,7 @@ function phoneGate() {
 // ================= الصفحات =================
 const R = {};
 
-R.home = () => {
+R.shop = () => {
   const st = S.settings, P = S.products.filter(p => p.inStock !== false);
   const featured = P.filter(p => p.featured), offers = P.filter(p => p.offerPct > 0);
   const top = [...P].sort((a, b) => (b.sold || 0) - (a.sold || 0)).slice(0, 8);
@@ -236,6 +240,7 @@ R.home = () => {
   const hour = new Date().getHours();
   const greet = hour < 12 ? "صباح الخير" : hour < 18 ? "مساء النور" : "مساء الخير";
   setView(`
+  ${back(t("منتجات التمور ومشتقاتها"), "#/")}
   <div class="announce"><div class="marq">${esc(st.announcement)} ✦ ${esc(st.announcement)} ✦</div></div>
   <section class="hello"><h2>${greet}${S.user.isGuest && !S.profile?.name ? "، أهلًا بك" : "، " + esc((S.profile?.name || S.user.name || "").split(" ")[0])}</h2><p>شنو تحب تطلب اليوم؟</p></section>
   <a href="#/search" class="searchbar">${icon("search")}<span>ابحث: برحي، خستاوي، دبس…</span>${icon("mic")}</a>
@@ -261,7 +266,7 @@ R.home = () => {
   <section class="sec"><div class="sec-h"><h2>وصل حديثًا</h2></div><div class="grid">${newest.slice(0, 4).map(productCard).join("")}</div></section>
   <section class="sell-cta card"><div>${icon("store", "xl")}</div><div><h3>عندك بستان أو معمل تمور؟</h3><p>اعرض منتجاتك في رافديت وبِع لكل العراق</p></div><a href="#/seller" class="btn primary">ابدأ البيع</a></section>
   <footer class="foot">${logo(48)}<p>${STORE.name} — ${STORE.tagline}</p><a href="#" data-act="terms">الشروط والخصوصية والاسترجاع</a></footer>
-  `, "home");
+  `, "shop");
   startSlides();
 };
 
@@ -400,7 +405,7 @@ function totals(gov) {
 
 R.cart = () => {
   const t = totals();
-  if (!t.lines.length) return setView(back("سلة المشتريات") + empty("cart", "سلتك فارغة", "أضف ما يعجبك من التمور الطيبة", `<a href="#/" class="btn big primary">تسوّق الآن</a>`), "cart");
+  if (!t.lines.length) return setView(back("سلة المشتريات") + empty("cart", "سلتك فارغة", "أضف ما يعجبك من التمور الطيبة", `<a href="#/shop" class="btn big primary">تسوّق الآن</a>`), "cart");
   const left = S.settings.freeOver - (t.sub - t.disc);
   setView(`${back("سلة المشتريات")}
   ${left > 0 ? `<div class="freebar card"><p>${icon("truck")} أضف <b>${money(left)}</b> للحصول على توصيل مجاني</p><div class="pbar"><i style="width:${Math.min(100, (t.sub / S.settings.freeOver) * 100)}%"></i></div></div>` : `<div class="freebar card ok">${icon("check")} مبروك! توصيلك مجاني</div>`}
@@ -528,7 +533,7 @@ R.orders = async () => {
   setView(`${back("طلباتي")}<div class="pad" id="ol"><div class="skel"></div><div class="skel"></div></div>`, "orders");
   const l = (S.user.uid ? await db.listMyOrders(S.user.uid).catch(() => []) : []).sort((a, b) => b.createdAt - a.createdAt);
   checkStatusChanges(l);
-  $("#ol").innerHTML = l.map(o => orderCard(o)).join("") || empty("gift", "لا توجد طلبات بعد", "طلباتك ستظهر هنا مع حالتها", `<a href="#/" class="btn big primary">ابدأ التسوق</a>`);
+  $("#ol").innerHTML = l.map(o => orderCard(o)).join("") || empty("gift", "لا توجد طلبات بعد", "طلباتك ستظهر هنا مع حالتها", `<a href="#/shop" class="btn big primary">ابدأ التسوق</a>`);
 };
 
 function timeline(o) {
@@ -567,6 +572,9 @@ R.account = () => {
     <div><h2>${esc(p.name || (u.isGuest ? "أهلًا بك زائرًا" : u.name))}</h2><p class="muted" dir="ltr">${esc(p.phone || "")}</p><small class="muted">${u.isGuest ? "تتسوّق الآن دون تسجيل" : esc(u.email || "")}</small></div>
     ${u.uid ? `<button class="iconbtn" data-act="editProfile" aria-label="تعديل">${icon("edit")}</button>` : ""}
   </div>
+  <div class="card memcard" id="memcard">${S.member ? `<div class="row gap"><span class="mav">${icon("users")}</span><div><b>${esc(S.member.name)}</b><small>${t("عضويتي التجارية")}${S.member.verified ? " • " + t("موثّق") : " • " + t("قيد التوثيق")}</small></div></div>
+    <div class="qact in"><a href="#/member/${esc(S.user.uid)}" class="btn small ghost">${icon("user")}<span>${t("عضويتي التجارية")}</span></a><a href="#/me/listings" class="btn small ghost">${icon("tag")}<span>${t("عروضي وطلباتي")}</span></a><a href="#/inbox" class="btn small ghost">${icon("chat")}<span>${t("الرسائل")}</span></a></div>`
+    : `<a href="#/join" class="joinbar">${icon("users")}<span>${t("سجّل منشأتك")}</span>${icon("next")}</a>`}</div>
   <div class="tiles">
     <a href="#/orders" class="tile">${icon("bag")}<b>طلباتي</b></a>
     <a href="#/favs" class="tile">${icon("heart")}<b>المفضلة</b></a>
@@ -574,6 +582,8 @@ R.account = () => {
     <a target="_blank" rel="noopener" href="https://wa.me/${S.settings.whatsapp || STORE.whatsapp}" class="tile">${icon("whatsapp")}<b>الدعم</b></a>
   </div>
   <div class="card list">
+    <h3>${icon("globe")} ${t("اللغة")}</h3>
+    <div class="seg two" id="lg"><button data-v="ar" class="${isEN() ? "" : "on"}">العربية</button><button data-v="en" class="${isEN() ? "on" : ""}">English</button></div>
     <h3>${icon("text")} حجم الخط</h3>
     <div class="seg" id="fs">${[["1", "عادي"], ["2", "كبير"], ["3", "كبير جدًا"]].map(([v, t]) => `<button data-v="${v}" class="${String(S.prefs.fs) === v ? "on" : ""}" style="font-size:${.8 + v * .15}em">${t}</button>`).join("")}</div>
     <label class="switch"><span>${icon("moon")} الوضع الليلي</span><input type="checkbox" id="dk" ${S.prefs.dark ? "checked" : ""}><i></i></label>
@@ -587,7 +597,9 @@ R.account = () => {
   <p class="ver muted">${STORE.name} • الإصدار ١٫٠</p>`, "account");
   $("#fs").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.prefs.fs = +b.dataset.v; ls.set("rd_prefs", S.prefs); applyPrefs(); $$("#fs button").forEach(x => x.classList.toggle("on", x === b)); };
   $("#dk").onchange = e => { S.prefs.dark = e.target.checked; ls.set("rd_prefs", S.prefs); applyPrefs(); };
+  $("#lg").onclick = e => { const b = e.target.closest("button"); if (b) switchLang(b.dataset.v); };
 };
+function switchLang(l) { S.prefs.lang = l; ls.set("rd_prefs", S.prefs); applyPrefs(); shell(); route(); }
 
 function editProfile() {
   const p = S.profile || {};
@@ -697,9 +709,9 @@ R["seller/new"] = async params => {
 };
 
 // ================= لوحة الإدارة =================
-const ADM_TABS = [["", "chart", "الرئيسية"], ["orders", "bag", "الطلبات"], ["products", "box", "المنتجات"], ["sellers", "store", "البائعون"], ["users", "users", "الزبائن"], ["coupons", "tag", "الكوبونات"], ["settings", "settings", "الإعدادات"], ["devices", "shield", "الأجهزة"]];
+const ADM_TABS = [["", "chart", "الرئيسية"], ["members", "users", "الأعضاء"], ["listings", "tag", "العروض والطلبات"], ["threads", "chat", "المراسلات"], ["reports", "chart", "التقارير"], ["agent", "bot", "الوكيل"], ["orders", "bag", "طلبات المتجر"], ["products", "box", "المنتجات"], ["sellers", "store", "البائعون"], ["users", "users", "الزبائن"], ["coupons", "tag", "الكوبونات"], ["settings", "settings", "الإعدادات"], ["devices", "shield", "الأجهزة"]];
 const admShell = (cur, body) => setView(`
-  <div class="adm-head"><div class="row gap">${logo(40)}<div><b>لوحة إدارة ${STORE.name}</b><small>${esc(S.user.name)}</small></div></div><button class="iconbtn" data-act="logout" aria-label="خروج">${icon("logout")}</button></div>
+  <div class="adm-head"><div class="row gap">${logo(40)}<div><b>لوحة إدارة رافديت</b><small>${esc(S.user.name)}</small></div></div><button class="iconbtn" data-act="logout" aria-label="خروج">${icon("logout")}</button></div>
   <div class="adm-tabs">${ADM_TABS.map(([k, ic, t]) => `<a href="#/admin${k ? "/" + k : ""}" class="${cur === k ? "on" : ""}">${icon(ic)}<span>${t}</span></a>`).join("")}</div>
   <div class="adm-body">${body}</div>`, "", { noNav: true, admin: true });
 
@@ -982,10 +994,15 @@ async function boot() {
       if (S.profile?.favs?.length) { S.favs = [...new Set([...S.favs, ...S.profile.favs])]; ls.set("rd_favs", S.favs); }
     } else S.profile = null;
     if (u?.isAdmin) S.products = await db.listProducts().catch(() => S.products);
-    $("#app").innerHTML = ""; route();
+    if (u && !u.isAdmin) await K.loadMember().catch(() => null); else S.member = null;
+    $("#app").innerHTML = ""; route(); K.refreshBadges().catch(() => {});
     if (first) { first = false; $("#splash")?.classList.add("hide"); setTimeout(() => $("#splash")?.remove(), 800); }
   });
 }
+const K = { R, ACT, S, $, $$, esc, ar, setView, sheet, closeSheet, toast, ask, back, empty, compressImage, vibrate, fmtDate, confetti, phoneError, normPhone, productArt, STORE, admShell };
+ACT.lang = () => switchLang(isEN() ? "ar" : "en");
+installB2B(K);
+setInterval(() => S.user && document.visibilityState === "visible" && K.refreshBadges().catch(() => {}), 45000);
 window.addEventListener("hashchange", () => S.user !== undefined && route());
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.installEvt = e; });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});

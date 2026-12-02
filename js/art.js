@@ -43,6 +43,13 @@ const P = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
+  factory: '<path d="M3 21V10l6 4V10l6 4V6h3l1 15z"/><path d="M7 18h2M12 18h2"/>',
+  bot: '<rect x="4" y="8" width="16" height="11" rx="4"/><path d="M12 4v4M9 13h.01M15 13h.01"/><circle cx="12" cy="3.5" r="1.2"/><path d="M10 16.5h4M2 13v2M22 13v2"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+  send: '<path d="M21 3L3 11l7 3 3 7z"/><path d="M10 14l11-11"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  volume: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
   fire: '<path d="M12 21c-4 0-7-2.7-7-6.5 0-4 3-6 4-9.5 2 1.5 3 3.5 3 5.5 1-1 1.5-2 1.5-3.5 3 2 5.5 5 5.5 8 0 3.5-3 6-7 6z"/>',
   google: '<path fill="#4285F4" stroke="none" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" stroke="none" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" stroke="none" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2z"/><path fill="#EA4335" stroke="none" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/>'
 };
@@ -51,22 +58,7 @@ export const icon = (name, cls = "") =>
   `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.date}</svg>`;
 
 // الشعار: نخلة على نهرين مع عذق تمر
-export const logo = (size = 44) => `
-<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-label="رافديت">
-  <defs><linearGradient id="lgS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7d58b"/><stop offset="1" stop-color="#e0a54a"/></linearGradient></defs>
-  <circle cx="32" cy="32" r="31" fill="url(#lgS)"/>
-  <path d="M33 50 C33 40 32 32 31 24" stroke="#6b3e1f" stroke-width="3.4" fill="none" stroke-linecap="round"/>
-  <g fill="#2f6b3a">
-    <path d="M31 24 C24 16 14 17 9 22 C17 20 24 21 31 24z"/>
-    <path d="M31 24 C26 14 28 8 33 5 C31 12 31 18 31 24z"/>
-    <path d="M31 24 C37 15 47 14 54 19 C46 18 38 20 31 24z"/>
-    <path d="M31 24 C22 22 16 28 15 34 C20 28 25 25 31 24z"/>
-    <path d="M31 24 C40 22 47 27 49 33 C44 28 37 25 31 24z"/>
-  </g>
-  <g fill="#7a3a14"><circle cx="28" cy="29" r="2.3"/><circle cx="31.5" cy="30.5" r="2.3"/><circle cx="35" cy="29" r="2.3"/><circle cx="30" cy="33" r="2.1"/><circle cx="33.5" cy="33" r="2.1"/></g>
-  <path d="M8 50 q6-4 12 0 t12 0 t12 0 t12 0" stroke="#1d6fa3" stroke-width="2.6" fill="none" stroke-linecap="round"/>
-  <path d="M8 56 q6-4 12 0 t12 0 t12 0 t12 0" stroke="#2a9bd6" stroke-width="2.6" fill="none" stroke-linecap="round"/>
-</svg>`;
+export const logo = (size = 44) => `<img class="emb" src="icons/emblem.webp" width="${Math.round(size*1.25)}" height="${size}" alt="رافديت">`;
 
 // ألوان الأصناف
 const C = {

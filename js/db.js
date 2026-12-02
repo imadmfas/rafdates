@@ -94,6 +94,17 @@ function demoImpl() {
     async saveSettings(s) { set("settings", s); },
     async listAdminDevices() { return ADMINS.map(a => ({ uid: "admin_" + a.key, email: a.email, name: a.name, devices: get("adev_" + a.key, []) })); },
     async resetAdminDevices(uid) { set("adev_" + uid.replace("admin_", ""), []); },
+    // ---- واجهة عامة للمنصة التجارية ----
+    async cGet(col, id) { return (get("c_" + col, {}))[id] || null; },
+    async cSet(col, id, data, merge = true) { const c = get("c_" + col, {}); c[id] = { ...(merge ? c[id] || {} : {}), ...data, id }; set("c_" + col, c); return c[id]; },
+    async cAdd(col, data) { const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); return this.cSet(col, id, data, false); },
+    async cPatch(col, id, data) { return this.cSet(col, id, data, true); },
+    async cDel(col, id) { const c = get("c_" + col, {}); delete c[id]; set("c_" + col, c); },
+    async cFind(col, field, op, val) {
+      const l = Object.values(get("c_" + col, {}));
+      if (!field) return l;
+      return l.filter(x => op === "array-contains" ? (x[field] || []).includes(val) : x[field] === val);
+    },
     async seed() { set("seeded", 0); location.reload(); }
   };
 }
@@ -195,6 +206,13 @@ async function fbImpl() {
       return ADMINS.map(a => { const d = l.find(x => x.email === a.email); return { uid: d?.id, email: a.email, name: a.name, devices: d?.devices || [] }; });
     },
     resetAdminDevices: uid => updateDoc(doc(db, "admins", uid), { devices: [] }),
+    // ---- واجهة عامة للمنصة التجارية ----
+    cGet: (col, id) => one(doc(db, col, id)),
+    async cSet(col, id, data, merge = true) { await setDoc(doc(db, col, id), { ...data, id }, { merge }); return { ...data, id }; },
+    async cAdd(col, data) { const r = doc(collection(db, col)); await setDoc(r, { ...data, id: r.id }); return { ...data, id: r.id }; },
+    cPatch: (col, id, data) => updateDoc(doc(db, col, id), data),
+    cDel: (col, id) => deleteDoc(doc(db, col, id)),
+    cFind: (col, field, op, val) => list(field ? query(collection(db, col), where(field, op, val)) : collection(db, col)),
     async seed() {
       for (const p of SEED_PRODUCTS) await setDoc(doc(db, "products", p.id), { ...p, createdAt: Date.now() });
       for (const c of SEED_COUPONS) await setDoc(doc(db, "coupons", c.code), c);

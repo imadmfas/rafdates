@@ -1,0 +1,877 @@
+// ================= منصة رافديت التجارية: الأعضاء، العروض والطلبات، الوكيل، المراسلات =================
+import { db } from "./db.js";
+import { t, tn, isEN, lang } from "./i18n.js";
+import { icon } from "./art.js";
+import { GOVERNORATES } from "./data.js";
+
+// ---------- القوائم الثابتة ----------
+export const TYPES = {
+  producer: { ar: "منتج / صاحب بستان", en: "Producer / Orchard owner", icon: "leaf", color: "#3E7D1A", group: "producers" },
+  company: { ar: "شركة زراعية / مستثمر", en: "Agri company / Investor", icon: "chart", color: "#2f6b14", group: "producers" },
+  trader: { ar: "تاجر جملة أو مفرد", en: "Wholesale / retail trader", icon: "store", color: "#0D8BE8", group: "traders" },
+  distributor: { ar: "شركة أو مركز توزيع", en: "Distribution company / center", icon: "truck", color: "#0a6fc0", group: "traders" },
+  exporter: { ar: "مستورد / مصدّر", en: "Importer / Exporter", icon: "globe", color: "#082E57", group: "traders" },
+  factory: { ar: "مصنع", en: "Factory", icon: "factory", color: "#7A2E13", group: "factories" }
+};
+export const GROUPS = {
+  producers: { ar: "المنتجون والبساتين", en: "Producers & Orchards", icon: "leaf", types: ["producer", "company"], color: "#3E7D1A" },
+  traders: { ar: "التجار والشركات التجارية", en: "Traders & Trading Companies", icon: "store", types: ["trader", "distributor", "exporter"], color: "#0D8BE8" },
+  factories: { ar: "المصانع والصناعات التحويلية", en: "Factories & Processing", icon: "factory", types: ["factory"], color: "#7A2E13" }
+};
+export const VARIETIES = [
+  ["برحي", "Barhi", ["برحى"]], ["خستاوي", "Khastawi", ["خستاوى"]], ["زهدي", "Zahdi", ["زهدى", "زاهدي"]], ["ساير", "Sayer", ["اسطة عمران", "أسطة عمران", "سائر"]],
+  ["حلاوي", "Halawi", ["حلاوى"]], ["خضراوي", "Khadrawi", ["خضراوى"]], ["بريم", "Breem", []], ["أشرسي", "Ashrasi", ["اشرسي"]],
+  ["ديري", "Deri", ["ديرى"]], ["مكتوم", "Maktoum", []], ["مجهول", "Medjool", ["مجدول"]], ["بربن", "Barban", []], ["تبرزل", "Tabarzal", []],
+  ["أصناف مشكّلة", "Mixed varieties", ["مشكل", "مشكلة"]]
+].map(([ar, en, alt]) => ({ ar, en, alt }));
+export const CATS = [
+  ["dates", "تمر", "Dates"], ["fresh", "رطب وخلال", "Fresh rutab & khalal"], ["dibs", "دبس التمر", "Date syrup (dibs)"],
+  ["paste", "عجينة التمر", "Date paste"], ["sugar", "سكر التمر", "Date sugar"], ["vinegar", "خل التمر", "Date vinegar"],
+  ["food", "منتجات غذائية مصنّعة", "Processed food products"], ["offshoots", "فسائل النخيل", "Palm offshoots"]
+].map(([id, ar, en]) => ({ id, ar, en }));
+const CONTRACTS = [["spot", "فوري"], ["seasonal", "موسمي"], ["annual", "سنوي"], ["forward", "توريد مسبق"]];
+const SCOPES = [["local", "محلي"], ["export", "تصدير"], ["import", "استيراد"]];
+const AUDIENCE = [["wholesale", "تجار الجملة", "Wholesalers"], ["retail", "تجار المفرد", "Retailers"], ["distribution", "مراكز التوزيع", "Distribution centers"], ["factories", "المصانع", "Factories"], ["intl", "المستوردون الدوليون", "International importers"]];
+const FACTORY_SPECS = ["فرز وتعبئة", "تغليف وتعليب", "دبس التمر", "عجينة التمر", "سكر التمر", "خل التمر", "منتجات غذائية", "أعلاف من مخلفات التمور"];
+const TRADER_ACTS = ["تجارة جملة", "تجارة مفرد", "توزيع", "استيراد", "تصدير"];
+const GOV_LL = {
+  "بغداد": [33.31, 44.36], "البصرة": [30.51, 47.78], "نينوى": [36.34, 43.13], "أربيل": [36.19, 44.01], "السليمانية": [35.56, 45.43], "دهوك": [36.87, 42.99],
+  "حلبجة": [35.18, 45.99], "كركوك": [35.47, 44.39], "ديالى": [33.75, 44.64], "الأنبار": [33.42, 43.30], "صلاح الدين": [34.60, 43.68], "بابل": [32.48, 44.42],
+  "كربلاء": [32.62, 44.02], "النجف": [31.99, 44.33], "واسط": [32.51, 45.82], "القادسية": [31.99, 44.92], "ميسان": [31.84, 47.14], "ذي قار": [31.04, 46.26], "المثنى": [31.31, 45.28]
+};
+const vName = v => (isEN() ? (VARIETIES.find(x => x.ar === v)?.en || v) : v);
+const cName = id => tn(CATS.find(c => c.id === id)) || "";
+const typeName = ty => tn(TYPES[ty]) || "";
+
+// ---------- إخفاء بيانات الاتصال ----------
+export function maskContacts(s) {
+  let x = String(s || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d));
+  const lock = "[🔒]";
+  x = x.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, lock)
+    .replace(/(https?:\/\/|www\.)\S+/gi, lock)
+    .replace(/\b(wa\.me|t\.me|instagram\.com|facebook\.com|fb\.me|tiktok\.com|snapchat\.com)\S*/gi, lock)
+    .replace(/@[A-Za-z0-9_.]{3,}/g, lock)
+    .replace(/\+?\d[\d\s\-().]{5,}\d/g, m => (m.replace(/\D/g, "").length >= 7 ? lock : m));
+  return x;
+}
+
+// ---------- محرك الوكيل (قواعد ومطابقة) ----------
+const norm = s => String(s || "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[ًٌٍَُِّْـ]/g, "").toLowerCase();
+const digits = s => String(s || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+export function parseIntent(text) {
+  const n = norm(digits(text));
+  const has = arr => arr.some(w => n.includes(norm(w)));
+  let intent = "unknown";
+  if (has(["سجل", "تسجيل", "اسجل", "انضم", "register", "sign up", "join"])) intent = "register";
+  else if (has(["ابيع", "للبيع", "عندي", "عدنا", "متوفر", "متوفره", "اعرض", "بيع", "sell", "selling", "available", "have"])) intent = "sell";
+  else if (has(["اشتري", "اشتراء", "شراء", "احتاج", "نحتاج", "محتاج", "مطلوب", "اريد", "اطلب", "نريد", "ابحث عن", "buy", "need", "looking for", "want"])) intent = "buy";
+  if (has(["سعر", "اسعار", "بكم", "شكد", "price", "prices", "cost"]) && intent === "unknown") intent = "price";
+  if (has(["خارطه", "خريطه", "مناطق", "map"]) && intent === "unknown") intent = "map";
+  if (has(["مرحبا", "هلو", "السلام", "اهلا", "hello", "hi"]) && intent === "unknown") intent = "greet";
+  const variety = VARIETIES.find(v => [v.ar, v.en, ...v.alt].some(w => n.includes(norm(w))))?.ar || "";
+  const cat = n.includes("دبس") || n.includes("syrup") ? "dibs" : n.includes("عجين") || n.includes("paste") ? "paste" : n.includes("سكر") || n.includes("sugar") ? "sugar"
+    : n.includes("خل") && n.includes("تمر") ? "vinegar" : n.includes("رطب") || n.includes("خلال") ? "fresh" : n.includes("فسيل") || n.includes("فسائل") ? "offshoots" : (variety || n.includes("تمر") || n.includes("date")) ? "dates" : "";
+  let qty = 0, unit = "طن";
+  const m = n.match(/(\d+(?:[.,]\d+)?)\s*(طن|اطنان|ton|tons|t\b|كيلو|كغم|كغ|كيلوغرام|kg)/);
+  if (m) { qty = parseFloat(m[1].replace(",", ".")); unit = /كيلو|كغ|kg/.test(m[2]) ? "كغم" : "طن"; }
+  const gov = GOVERNORATES.find(g => n.includes(norm(g))) || "";
+  const scope = has(["تصدير", "اصدر", "export"]) ? "export" : has(["استيراد", "استورد", "import"]) ? "import" : "";
+  return { intent, variety, cat, qty, unit, gov, scope, text };
+}
+const tons = l => (l.unit === "كغم" ? (+l.qty || 0) / 1000 : +l.qty || 0);
+export function scoreMatch(a, b) {
+  // a: ما يبحث عنه المستخدم، b: عرض أو طلب منشور
+  let s = 0;
+  if (a.variety && b.variety === a.variety) s += 50; else if (a.variety && b.variety === "أصناف مشكّلة") s += 15;
+  if (a.cat && b.category === a.cat) s += 20;
+  if (!a.variety && !a.cat) s += 20;
+  if (a.gov && b.gov === a.gov) s += 10;
+  if (a.scope && b.scope === a.scope) s += 8;
+  const qa = tons(a), qb = tons(b);
+  if (qa && qb) s += 15 * Math.min(qa, qb) / Math.max(qa, qb);
+  s += Math.max(0, 5 - (Date.now() - (b.createdAt || 0)) / 864e5 / 6);
+  return Math.round(s);
+}
+
+// =====================================================================
+export function installB2B(K) {
+  const { R, ACT, S, $, $$, esc, ar, setView, sheet, closeSheet, toast, ask, back, empty, compressImage, vibrate, fmtDate, confetti, phoneError, normPhone, productArt, STORE } = K;
+  const num = n => (isEN() ? Number(n || 0).toLocaleString("en") : ar(n));
+  const me = () => S.user?.uid || "";
+  const isMember = () => !!S.member && S.member.status !== "suspended";
+  const settings = () => S.settings || {};
+
+  // ---------- تحميل بيانات المنصة ----------
+  async function loadMember() { S.member = me() ? await db.cGet("members", me()).catch(() => null) : null; return S.member; }
+  async function activeListings() { return (await db.cFind("listings", "status", "==", "active").catch(() => [])).sort((a, b) => b.createdAt - a.createdAt); }
+  async function activeMembers() { return (await db.cFind("members", "status", "==", "active").catch(() => [])).sort((a, b) => (b.verified ? 1 : 0) - (a.verified ? 1 : 0) || b.createdAt - a.createdAt); }
+  K.loadMember = loadMember;
+
+  async function refreshBadges() {
+    if (!me()) return;
+    const [th, nf] = await Promise.all([db.cFind("threads", "participants", "array-contains", me()).catch(() => []), db.cFind("notifs", "to", "==", me()).catch(() => [])]);
+    const unread = th.reduce((a, x) => a + ((x.unread || {})[me()] || 0), 0) + nf.filter(x => !x.read).length;
+    $$(".msg-badge").forEach(b => { b.textContent = num(unread); b.hidden = !unread; });
+  }
+  K.refreshBadges = refreshBadges;
+
+  // ---------- مكوّنات العرض ----------
+  const verified = m => (m?.verified ? `<span class="vbadge" title="${t("موثّق")}">${icon("check")}</span>` : "");
+  const chips = (arr = []) => arr.filter(Boolean).map(v => `<span class="tagchip">${esc(vName(v))}</span>`).join("");
+  const priceTxt = l => (l.price ? `${num(l.price)} ${esc(l.priceUnit || "د.ع/كغم")}` : t("حسب الاتفاق"));
+  const listingImg = l => (l.image ? `<img src="${esc(l.image)}" alt="" loading="lazy">` : productArt(l.category === "dibs" ? "dibs" : l.category === "paste" ? "paste" : l.category === "offshoots" ? "rutab" : l.category === "fresh" ? "rutab" : "barhi", false));
+
+  function listingCard(l, i = 0) {
+    const kind = l.kind === "offer";
+    return `<a href="#/l/${esc(l.id)}" class="lcard card ${kind ? "offer" : "request"}" style="--i:${i}">
+      <span class="lkind">${icon(kind ? "tag" : "search")}${kind ? t("عرض") : t("طلب")}</span>
+      <div class="limg">${listingImg(l)}</div>
+      <div class="lbody">
+        <h3>${esc(cName(l.category))}${l.variety ? " — " + esc(vName(l.variety)) : ""}</h3>
+        <div class="lmeta"><b>${num(l.qty)} ${t(l.unit || "طن")}</b><span>${priceTxt(l)}</span></div>
+        <div class="lmeta2">${icon("map")}<span>${esc(l.gov || l.country || "")}</span>${l.scope && l.scope !== "local" ? `<span class="scope">${t(SCOPES.find(s => s[0] === l.scope)?.[1] || "")}</span>` : ""}<span class="who">${esc(typeName(l.ownerType))}</span></div>
+      </div></a>`;
+  }
+  function memberCard(m, i = 0) {
+    const ty = TYPES[m.type] || {};
+    const facts = m.type === "factory" ? [m.capacity && `${num(m.capacity)} ${t("طن/سنة")}`, m.specialty?.slice(0, 2).join("، ")]
+      : TYPES[m.type]?.group === "producers" ? [m.palms && `${num(m.palms)} ${t("نخلة")}`, m.annualProduction && `${num(m.annualProduction)} ${t("طن/سنة")}`]
+        : [m.activity?.slice(0, 2).join("، "), m.annualNeed && `${num(m.annualNeed)} ${t("طن/سنة")}`];
+    return `<a href="#/member/${esc(m.id)}" class="mcard card" style="--i:${i};--c:${ty.color}">
+      <span class="mav">${m.photo ? `<img src="${esc(m.photo)}" alt="">` : icon(ty.icon)}</span>
+      <div><h3>${esc(m.name)} ${verified(m)}</h3><small>${esc(typeName(m.type))} • ${esc(m.gov || m.city || "")}${m.country && m.country !== "العراق" ? "، " + esc(m.country) : ""}</small>
+      <div class="mfacts">${facts.filter(Boolean).map(f => `<span>${esc(f)}</span>`).join("")}</div>
+      <div class="tagrow">${chips((m.varieties || m.wanted || []).slice(0, 4))}</div></div></a>`;
+  }
+  const opt = (arr, cur, lab = x => x) => arr.map(x => `<option value="${esc(Array.isArray(x) ? x[0] : x)}" ${(Array.isArray(x) ? x[0] : x) === cur ? "selected" : ""}>${esc(lab(x))}</option>`).join("");
+  const micBtn = target => ("webkitSpeechRecognition" in window || "SpeechRecognition" in window) ? `<button type="button" class="iconbtn mic sm" data-act="dictate" data-target="${target}" aria-label="${t("تكلّم")}">${icon("mic")}</button>` : "";
+  const checks = (name, arr, cur = [], lab = x => x) => `<div class="checks">${arr.map(x => { const v = Array.isArray(x) ? x[0] : x; return `<label class="ck"><input type="checkbox" name="${name}" value="${esc(v)}" ${cur.includes(v) ? "checked" : ""}><span>${esc(lab(x))}</span></label>`; }).join("")}</div>`;
+  const getChecks = (name, root = document) => $$(`input[name="${name}"]:checked`, root).map(i => i.value);
+
+  ACT.dictate = el => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
+    const tgt = document.getElementById(el.dataset.target); const r = new SR();
+    r.lang = isEN() ? "en-US" : "ar-IQ"; el.classList.add("rec"); toast(isEN() ? "Speak now…" : "تكلّم الآن…");
+    r.onresult = e => { const s = e.results[0][0].transcript; tgt.value = tgt.value ? tgt.value + " " + s : s; tgt.dispatchEvent(new Event("input")); };
+    r.onend = () => el.classList.remove("rec"); r.onerror = () => el.classList.remove("rec"); r.start();
+  };
+
+  // ================= الرئيسية =================
+  R.home = async () => {
+    const st = settings();
+    const sections = [
+      ["#/market", "grid", "سوق التمور", "#0D8BE8"], ["#/market?k=offer", "tag", "عروض البيع", "#3E7D1A"], ["#/market?k=request", "search", "طلبات الشراء والتوريد", "#082E57"],
+      ["#/members/producers", "leaf", "المنتجون والبساتين", "#3E7D1A"], ["#/members/traders", "store", "التجار والشركات التجارية", "#0D8BE8"], ["#/members/factories", "factory", "المصانع والصناعات التحويلية", "#7A2E13"],
+      ["#/shop", "box", "منتجات التمور ومشتقاتها", "#B84A1F"], ["#/trade", "globe", "الاستيراد والتصدير", "#082E57"], ["#/map", "map", "الخارطة الجغرافية لمناطق الإنتاج", "#2f6b14"],
+      ["#/prices", "chart", "مؤشرات السوق والأسعار", "#0a6fc0"], ["#/agent", "bot", "وكيل رافديت للذكاء الاصطناعي", "#7A2E13"], ["#/notifs", "bell", "الإشعارات والمتابعات", "#B84A1F"],
+      ["#/account", "user", "الحسابات الشخصية والتجارية", "#082E57"]
+    ];
+    setView(`
+    <section class="bhero">
+      <div class="bh-bg"><i class="w1"></i><i class="w2"></i><i class="w3"></i></div>
+      <img class="bh-emb" src="icons/emblem.webp" alt="" width="180" height="144">
+      <h1 class="bh-t"><span class="lat">RAFDATE</span><span class="arw">رافـديت</span></h1>
+      <p class="bh-s">${t("المنصة التجارية الذكية للتمور وصناعاتها")}</p>
+      <p class="bh-m">${t("من أرض الرافدين إلى أسواق العالم")}</p>
+    </section>
+    <a href="#/agent" class="agent-cta card"><span class="ag-ic">${icon("bot")}</span><div><b>${t("تكلّم مع وكيل رافديت")}</b><small>${t("اكتب أو تكلّم: ماذا تبيع؟ ماذا تحتاج؟")}</small></div><span class="ag-mic">${icon("mic")}</span></a>
+    <div class="qact">
+      <a href="#/post?k=offer" class="btn big primary">${icon("tag")}<span>${t("انشر عرض بيع")}</span></a>
+      <a href="#/post?k=request" class="btn big blue">${icon("search")}<span>${t("انشر طلب شراء")}</span></a>
+    </div>
+    ${!isMember() ? `<a href="#/join" class="joinbar card">${icon("users")}<span>${t("سجّل منشأتك")}</span>${icon(isEN() ? "back" : "next")}</a>` : ""}
+    <section class="sec"><div class="sec-h"><h2>${t("الأقسام")}</h2></div>
+      <div class="secgrid">${sections.map(([h, ic, n, c], i) => `<a href="${h}" class="sgi" style="--c:${c};--i:${i}"><span class="cic">${icon(ic)}</span><b>${t(n)}</b></a>`).join("")}</div></section>
+    <section class="stats" id="hstats"></section>
+    <section class="sec"><div class="sec-h"><h2>${t("أحدث عروض البيع")}</h2><a href="#/market?k=offer">${t("المزيد")}</a></div><div class="hscroll" id="hoff"><div class="skel w"></div></div></section>
+    <section class="sec"><div class="sec-h"><h2>${t("أحدث طلبات الشراء")}</h2><a href="#/market?k=request">${t("المزيد")}</a></div><div class="hscroll" id="hreq"><div class="skel w"></div></div></section>
+    <section class="sec card how"><h2>${t("كيف تعمل رافديت؟")}</h2>
+      <ol><li>${icon("users")}<span>${t("سجّل منشأتك وبياناتك مرة واحدة")}</span></li><li>${icon("tag")}<span>${t("انشر عرضك أو طلبك أو أخبر الوكيل")}</span></li><li>${icon("bot")}<span>${t("يطابق الوكيل العرض والطلب ويدير التواصل")}</span></li></ol></section>
+    <section class="card privacy">${icon("shield", "xl")}<div><h3>${t("بيانات اتصالك محمية")}</h3><p>${t("لا تظهر أرقام الهواتف ولا البريد لأي طرف؛ يجري التواصل كله عبر رافديت ووكيلها.")}</p></div></section>
+    <footer class="foot"><img src="icons/logo-full.webp" alt="RAFDATE رافديت" width="220"><p>${t("من أرض الرافدين إلى أسواق العالم")}</p><p class="lat">From Mesopotamia to Global Markets</p><a href="#" data-act="terms">${t("الشروط والخصوصية")}</a></footer>
+    `, "home");
+    const [ls, ms] = await Promise.all([activeListings(), activeMembers()]);
+    const offers = ls.filter(l => l.kind === "offer"), reqs = ls.filter(l => l.kind === "request");
+    const el = $("#hoff"); if (!el) return;
+    el.innerHTML = offers.slice(0, 8).map(listingCard).join("") || `<div class="mini-empty">${t("لا توجد عروض بعد")} — <a href="#/post?k=offer">${t("كن أول من ينشر")}</a></div>`;
+    $("#hreq").innerHTML = reqs.slice(0, 8).map(listingCard).join("") || `<div class="mini-empty">${t("لا توجد طلبات بعد")} — <a href="#/post?k=request">${t("كن أول من ينشر")}</a></div>`;
+    const g = k => ms.filter(m => GROUPS[k].types.includes(m.type)).length;
+    $("#hstats").innerHTML = [[g("producers"), "منتجون", "leaf"], [g("traders"), "التجار والشركات التجارية", "store"], [g("factories"), "المصانع والصناعات التحويلية", "factory"], [offers.length, "عروض بيع", "tag"], [reqs.length, "طلبات الشراء", "search"]]
+      .map(([n, l, ic], i) => `<div style="--i:${i}">${icon(ic)}<b data-count="${n}">0</b><small>${t(l)}</small></div>`).join("");
+    $$("[data-count]").forEach(b => { const to = +b.dataset.count; let c = 0; const st = Math.max(1, Math.ceil(to / 20)); const iv = setInterval(() => { c = Math.min(to, c + st); b.textContent = num(c); if (c >= to) clearInterval(iv); }, 40); });
+  };
+
+  // ================= السوق =================
+  R.market = async params => {
+    const k0 = params.get("k") || "offer", scope0 = params.get("scope") || "";
+    setView(`${back(t("سوق التمور"))}
+      <div class="tabs2"><a href="#/market?k=offer" class="${k0 === "offer" ? "on" : ""}">${icon("tag")}${t("عروض البيع")}</a><a href="#/market?k=request" class="${k0 === "request" ? "on" : ""}">${icon("search")}${t("طلبات الشراء")}</a></div>
+      <div class="sbox"><div class="sinput">${icon("search")}<input id="mq" type="search" placeholder="${t("ابحث بالصنف أو المحافظة")}">${micBtn("mq")}</div>
+      <div class="frow"><select id="mc" class="sel"><option value="">${t("الفئة")}: ${t("الكل")}</option>${opt(CATS.map(c => [c.id, tn(c)]), "", x => x[1])}</select>
+      <select id="mv" class="sel"><option value="">${t("كل الأصناف")}</option>${opt(VARIETIES.map(v => [v.ar, tn(v)]), "", x => x[1])}</select>
+      <select id="mg" class="sel"><option value="">${t("كل المحافظات")}</option>${opt(GOVERNORATES, "")}</select>
+      <select id="ms" class="sel"><option value="">${t("النطاق")}: ${t("الكل")}</option>${opt(SCOPES.map(s => [s[0], t(s[1])]), scope0, x => x[1])}</select></div></div>
+      <div class="pad"><a href="#/post?k=${k0}" class="btn primary wide">${icon("plus")}<span>${k0 === "offer" ? t("انشر عرض بيع") : t("انشر طلب شراء")}</span></a></div>
+      <p class="muted pad" id="mcount"></p><div class="lgrid pad" id="mres"><div class="skel"></div></div>`, "market");
+    const all = (await activeListings()).filter(l => l.kind === k0);
+    const run = () => {
+      const q = norm($("#mq").value), c = $("#mc").value, v = $("#mv").value, g = $("#mg").value, s = $("#ms").value;
+      const l = all.filter(x => (!c || x.category === c) && (!v || x.variety === v) && (!g || x.gov === g) && (!s || x.scope === s)
+        && (!q || norm([x.variety, vName(x.variety), cName(x.category), x.gov, x.country, x.specs, x.notes].join(" ")).includes(q)));
+      $("#mcount").textContent = `${num(l.length)} ${k0 === "offer" ? t("عروض") : t("طلبات")}`;
+      $("#mres").innerHTML = l.map(listingCard).join("") || empty("barhi", k0 === "offer" ? t("لا توجد عروض بعد") : t("لا توجد طلبات بعد"), t("كن أول من ينشر"));
+    };
+    ["mq", "mc", "mv", "mg", "ms"].forEach(id => $("#" + id).addEventListener(id === "mq" ? "input" : "change", run)); run();
+  };
+  R.trade = async () => {
+    setView(`${back(t("الاستيراد والتصدير"))}
+      <div class="card tradehero">${icon("globe", "xl")}<div><h3>${t("من أرض الرافدين إلى أسواق العالم")}</h3><p>${isEN() ? "Export offers, import requests and the importers & exporters registered on Rafdate." : "عروض التصدير وطلبات الاستيراد والمستوردون والمصدّرون المسجلون في رافديت."}</p></div></div>
+      <div class="qact"><a href="#/post?k=offer&scope=export" class="btn big primary">${icon("globe")}<span>${isEN() ? "Export offer" : "عرض للتصدير"}</span></a><a href="#/post?k=request&scope=import" class="btn big blue">${icon("download")}<span>${isEN() ? "Import request" : "طلب استيراد"}</span></a></div>
+      <section class="sec"><div class="sec-h"><h2>${t("تصدير")}</h2></div><div class="lgrid pad" id="tx"><div class="skel"></div></div></section>
+      <section class="sec"><div class="sec-h"><h2>${t("استيراد")}</h2></div><div class="lgrid pad" id="tm"></div></section>
+      <section class="sec"><div class="sec-h"><h2>${tn(TYPES.exporter)}</h2><a href="#/members/traders?type=exporter">${t("المزيد")}</a></div><div class="pad" id="te"></div></section>`, "market");
+    const [ls, ms] = await Promise.all([activeListings(), activeMembers()]);
+    $("#tx").innerHTML = ls.filter(l => l.scope === "export").map(listingCard).join("") || `<p class="muted">${t("لا توجد عروض بعد")}</p>`;
+    $("#tm").innerHTML = ls.filter(l => l.scope === "import").map(listingCard).join("") || `<p class="muted">${t("لا توجد طلبات بعد")}</p>`;
+    $("#te").innerHTML = ms.filter(m => m.type === "exporter").map(memberCard).join("") || `<p class="muted">${t("لا يوجد أعضاء بعد")}</p>`;
+  };
+
+  // ================= عرض أو طلب =================
+  R.l = async id => {
+    const l = await db.cGet("listings", id).catch(() => null);
+    if (!l) return setView(back(t("سوق التمور")) + empty("barhi", isEN() ? "Not found" : "غير موجود"));
+    const owner = await db.cGet("members", l.uid).catch(() => null);
+    const mine = l.uid === me(), kind = l.kind === "offer";
+    const row = (k, v) => v ? `<div class="kv"><span>${k}</span><b>${v}</b></div>` : "";
+    setView(`${back(kind ? t("عرض بيع") : t("طلب شراء"), "#/market?k=" + l.kind)}
+      <div class="ldetail card ${kind ? "offer" : "request"}">
+        <div class="ld-img">${listingImg(l)}<span class="lkind">${icon(kind ? "tag" : "search")}${kind ? t("عرض") : t("طلب")}</span></div>
+        <h1>${esc(cName(l.category))}${l.variety ? " — " + esc(vName(l.variety)) : ""}</h1>
+        ${l.status !== "active" ? `<p class="pill st-cancelled">${t(l.status === "closed" ? "مغلق" : "قيد المراجعة")}</p>` : ""}
+        <div class="kvs">${row(t("الكمية"), `${num(l.qty)} ${t(l.unit || "طن")}`)}${row(t("السعر"), priceTxt(l))}${row(t("المحافظة"), esc([l.gov, l.country].filter(Boolean).join("، ")))}
+        ${row(t("النطاق"), t(SCOPES.find(s => s[0] === l.scope)?.[1] || ""))}${row(t("نوع التعاقد"), t(CONTRACTS.find(s => s[0] === l.contract)?.[1] || ""))}
+        ${row(t("موعد التوفر / التسليم"), esc(l.when))}${row(t("التعبئة"), esc(l.packaging))}${row(t("المواصفات"), esc(l.specs))}
+        ${row(isEN() ? "Aimed at" : "موجّه إلى", (l.audience || []).map(a => tn({ ar: AUDIENCE.find(x => x[0] === a)?.[1], en: AUDIENCE.find(x => x[0] === a)?.[2] })).join("، "))}</div>
+        ${l.notes ? `<p class="desc">${esc(l.notes)}</p>` : ""}
+        <small class="muted">${fmtDate(l.createdAt)}</small>
+      </div>
+      ${owner ? `<div class="pad"><h3>${isEN() ? "Posted by" : "الناشر"}</h3>${memberCard(owner)}</div>` : ""}
+      <div class="pad col gap">
+        ${mine ? `<a href="#/post?id=${esc(l.id)}" class="btn big ghost">${icon("edit")}<span>${t("تعديل")}</span></a>
+          ${l.status === "active" ? `<button class="btn big ghost" data-act="closeListing" data-id="${esc(l.id)}">${icon("x")}<span>${t("إغلاق")}</span></button>` : ""}
+          <button class="btn big danger-o" data-act="delListing" data-id="${esc(l.id)}">${icon("trash")}<span>${t("حذف")}</span></button>`
+        : `<button class="btn big primary" data-act="contactListing" data-id="${esc(l.id)}">${icon("chat")}<span>${t("تواصل عبر رافديت")}</span></button>
+          <button class="btn big blue" data-act="quote" data-id="${esc(l.id)}">${icon("tag")}<span>${t("قدّم عرض سعر")}</span></button>`}
+        <p class="hint">${icon("shield")} ${t("بيانات اتصالك محمية")}: ${t("لا تظهر أرقام الهواتف ولا البريد لأي طرف؛ يجري التواصل كله عبر رافديت ووكيلها.")}</p>
+      </div>
+      <section class="sec"><div class="sec-h"><h2>${icon("bot")} ${t("مطابقات مقترحة من الوكيل")}</h2></div><div class="lgrid pad" id="lmatch"><div class="skel"></div></div></section>`, "market");
+    const counter = (await activeListings()).filter(x => x.kind !== l.kind && x.uid !== l.uid)
+      .map(x => ({ x, s: scoreMatch({ variety: l.variety, cat: l.category, qty: l.qty, unit: l.unit, gov: l.gov, scope: l.scope }, x) })).filter(o => o.s >= 35).sort((a, b) => b.s - a.s).slice(0, 6);
+    $("#lmatch").innerHTML = counter.map(o => listingCard(o.x)).join("") || `<p class="muted">${t("لا توجد بيانات كافية بعد")}</p>`;
+  };
+
+  ACT.closeListing = async el => { await db.cPatch("listings", el.dataset.id, { status: "closed" }); toast(t("حُفظ")); R.l(el.dataset.id); };
+  ACT.delListing = async el => { if (!(await ask(isEN() ? "Delete permanently?" : "حذف نهائيًّا؟", t("حذف")))) return; await db.cDel("listings", el.dataset.id); toast(t("حُفظ")); location.hash = "#/me/listings"; };
+
+  // ---------- النشر ----------
+  R.post = async params => {
+    if (!(await needMember())) return;
+    const id = params.get("id");
+    const l = id ? (await db.cGet("listings", id)) || {} : {
+      kind: params.get("k") || "offer", scope: params.get("scope") || "local", variety: params.get("variety") || "", qty: params.get("qty") || "", unit: params.get("unit") || "طن",
+      category: params.get("cat") || "dates", gov: params.get("gov") || S.member.gov || "", country: S.member.country || "العراق", contract: "spot", audience: []
+    };
+    let image = l.image || "";
+    setView(`${back(id ? t("تعديل") : (l.kind === "offer" ? t("انشر عرض بيع") : t("انشر طلب شراء")))}
+      <div class="card form" id="pform">
+        <div class="seg two" id="pk"><button data-v="offer" class="${l.kind === "offer" ? "on" : ""}">${icon("tag")} ${t("عرض بيع")}</button><button data-v="request" class="${l.kind === "request" ? "on" : ""}">${icon("search")} ${t("طلب شراء")}</button></div>
+        <label class="fld"><span>${t("الفئة")}</span><select id="pc">${opt(CATS.map(c => [c.id, tn(c)]), l.category, x => x[1])}</select></label>
+        <label class="fld"><span>${t("الصنف")}</span><select id="pv"><option value="">—</option>${opt(VARIETIES.map(v => [v.ar, tn(v)]), l.variety, x => x[1])}</select></label>
+        <div class="row gap"><label class="fld"><span>${t("الكمية")}</span><input id="pq" type="number" inputmode="decimal" min="0" value="${esc(l.qty)}"></label>
+          <label class="fld sm"><span>&nbsp;</span><select id="pu">${opt([["طن", t("طن")], ["كغم", t("كغم")]], l.unit, x => x[1])}</select></label></div>
+        <div class="row gap"><label class="fld"><span>${t("السعر")} (${t("اختياري")})</span><input id="pp" type="number" inputmode="decimal" min="0" value="${esc(l.price || "")}"></label>
+          <label class="fld sm"><span>&nbsp;</span><select id="ppu">${opt(["د.ع/كغم", "د.ع/طن", "$/طن"], l.priceUnit || "د.ع/كغم")}</select></label></div>
+        <label class="fld"><span>${t("النطاق")}</span><select id="ps">${opt(SCOPES.map(s => [s[0], t(s[1])]), l.scope, x => x[1])}</select></label>
+        <div class="row gap"><label class="fld"><span>${t("المحافظة")}</span><select id="pg"><option value="">—</option>${opt(GOVERNORATES, l.gov)}</select></label>
+          <label class="fld"><span>${t("الدولة")}</span><input id="pco" value="${esc(l.country || "العراق")}"></label></div>
+        <label class="fld"><span>${t("نوع التعاقد")}</span><select id="pct">${opt(CONTRACTS.map(s => [s[0], t(s[1])]), l.contract, x => x[1])}</select></label>
+        <label class="fld"><span>${t("موعد التوفر / التسليم")}</span><input id="pw" value="${esc(l.when || "")}" placeholder="${isEN() ? "e.g. from September" : "مثال: من أيلول، أو خلال أسبوع"}"></label>
+        <label class="fld"><span>${t("المواصفات")}</span><div class="withmic"><textarea id="psp" rows="2" placeholder="${isEN() ? "grade, moisture, size…" : "الدرجة، الرطوبة، الحجم، نسبة الفرز…"}">${esc(l.specs || "")}</textarea>${micBtn("psp")}</div></label>
+        <label class="fld"><span>${t("التعبئة")}</span><input id="ppk" value="${esc(l.packaging || "")}" placeholder="${isEN() ? "bulk, 5kg boxes…" : "سائب، كراتين ٥ كغم، أكياس…"}"></label>
+        <h4>${isEN() ? "Aimed at" : "موجّه إلى"}</h4>${checks("aud", AUDIENCE, l.audience, x => tn({ ar: x[1], en: x[2] }))}
+        <label class="fld"><span>${t("ملاحظات")}</span><div class="withmic"><textarea id="pn" rows="3">${esc(l.notes || "")}</textarea>${micBtn("pn")}</div></label>
+        <div class="imgpick"><div class="prev" id="pprev">${image ? `<img src="${image}">` : listingImg(l)}</div><label class="btn ghost">${icon("image")}<span>${t("رفع صورة")}</span><input type="file" accept="image/*" id="pimg" hidden></label></div>
+        <button class="btn big primary" id="psave">${icon("check")}<span>${t("انشر")}${""}</span></button>
+      </div>`, "market");
+    $("#psave span").textContent = id ? t("حفظ") : (isEN() ? "Publish" : "انشر الآن");
+    let kind = l.kind;
+    $("#pk").onclick = e => { const b = e.target.closest("button"); if (!b) return; kind = b.dataset.v; $$("#pk button").forEach(x => x.classList.toggle("on", x === b)); };
+    $("#pimg").onchange = async e => { const f = e.target.files[0]; if (!f) return; image = await compressImage(f, 900); $("#pprev").innerHTML = `<img src="${image}">`; };
+    $("#psave").onclick = async () => {
+      const qty = +$("#pq").value; if (!qty) { toast(isEN() ? "Enter the quantity" : "اكتب الكمية", "err"); return $("#pq").focus(); }
+      const data = {
+        kind, category: $("#pc").value, variety: $("#pv").value, qty, unit: $("#pu").value, price: +$("#pp").value || 0, priceUnit: $("#ppu").value,
+        scope: $("#ps").value, gov: $("#pg").value, country: $("#pco").value.trim(), contract: $("#pct").value, when: $("#pw").value.trim(),
+        specs: maskContacts($("#psp").value.trim()), packaging: $("#ppk").value.trim(), audience: getChecks("aud"), notes: maskContacts($("#pn").value.trim()), image,
+        uid: me(), ownerName: S.member.name, ownerType: S.member.type, status: l.status || "active", updatedAt: Date.now()
+      };
+      if (image.length > 900000) return toast(isEN() ? "Image too large" : "الصورة كبيرة جدًا", "err");
+      const b = $("#psave"); b.disabled = true;
+      try {
+        let saved;
+        if (id) { await db.cPatch("listings", id, data); saved = { ...l, ...data, id }; }
+        else saved = await db.cAdd("listings", { ...data, createdAt: Date.now() });
+        toast(t("تم النشر")); confetti();
+        if (!id) autoMatch(saved);
+        location.hash = "#/l/" + saved.id;
+      } catch (e) { console.error(e); toast(isEN() ? "Could not save" : "تعذّر الحفظ", "err"); b.disabled = false; }
+    };
+  };
+
+  // الوكيل: مطابقة تلقائية وإشعار الأطراف دون كشف بيانات الاتصال
+  async function autoMatch(l) {
+    if (settings().agentAutoMatch === false) return;
+    try {
+      const [ls, ms] = await Promise.all([activeListings(), activeMembers()]);
+      const a = { variety: l.variety, cat: l.category, qty: l.qty, unit: l.unit, gov: l.gov, scope: l.scope };
+      const hits = ls.filter(x => x.kind !== l.kind && x.uid !== l.uid).map(x => ({ x, s: scoreMatch(a, x) })).filter(o => o.s >= 50).sort((p, q) => q.s - p.s).slice(0, 8);
+      const what = `${cName(l.category)}${l.variety ? " " + l.variety : ""} (${l.qty} ${l.unit})`;
+      const targets = new Set();
+      for (const h of hits) {
+        if (targets.has(h.x.uid)) continue; targets.add(h.x.uid);
+        await db.cAdd("notifs", { to: h.x.uid, from: me(), at: Date.now(), read: false, link: "#/l/" + l.id, icon: "bot",
+          text: `وجد وكيل رافديت ${l.kind === "offer" ? "عرض بيع" : "طلب شراء"} يطابق ${h.x.kind === "offer" ? "عرضك" : "طلبك"}: ${what}` });
+      }
+      // أعضاء يناسبهم العرض أو الطلب حسب الأصناف المسجلة
+      const wantKey = l.kind === "offer" ? "wanted" : "varieties";
+      const fitTypes = l.kind === "offer" ? ["trader", "distributor", "exporter", "factory"] : ["producer", "company"];
+      for (const m of ms.filter(m => m.id !== l.uid && fitTypes.includes(m.type) && l.variety && (m[wantKey] || []).includes(l.variety)).slice(0, 10)) {
+        if (targets.has(m.id)) continue; targets.add(m.id);
+        await db.cAdd("notifs", { to: m.id, from: me(), at: Date.now(), read: false, link: "#/l/" + l.id, icon: "bot", text: `فرصة من وكيل رافديت: ${l.kind === "offer" ? "عرض بيع" : "طلب شراء"} ${what}` });
+      }
+      if (targets.size) await db.cAdd("notifs", { to: me(), from: me(), at: Date.now(), read: false, link: "#/l/" + l.id, icon: "bot", text: `أبلغ وكيل رافديت ${targets.size} من الأطراف المناسبة بما نشرت، دون كشف بيانات اتصالك.` });
+    } catch (e) { console.warn("automatch", e); }
+  }
+
+  async function needMember() {
+    if (!me()) { setView(back(t("سجّل في رافديت")) + `<div class="empty">${productArt("gift", false)}<h2>${isEN() ? "Registration opens soon" : "التسجيل في المنصة يُفتح قريبًا"}</h2><p>${isEN() ? "Contact us on WhatsApp meanwhile." : "تواصل معنا على واتساب في الأثناء."}</p><a class="btn big primary" target="_blank" rel="noopener" href="https://wa.me/${settings().whatsapp || STORE.whatsapp}">${icon("whatsapp")}<span>${t("الدعم")}</span></a></div>`); return false; }
+    if (!S.member) await loadMember();
+    if (!isMember()) { location.hash = "#/join?next=" + encodeURIComponent(location.hash.slice(1)); return false; }
+    return true;
+  }
+
+  // ---------- التواصل عبر المنصة ----------
+  async function openThread(otherUid, { listing = null, intro = "", agent = false } = {}) {
+    if (!(await needMember())) return null;
+    if (otherUid === me()) return null;
+    const other = await db.cGet("members", otherUid).catch(() => null);
+    const mineTh = await db.cFind("threads", "participants", "array-contains", me()).catch(() => []);
+    let th = mineTh.find(x => x.participants.includes(otherUid) && (x.listingId || "") === (listing?.id || ""));
+    if (!th) {
+      th = await db.cAdd("threads", {
+        participants: [me(), otherUid], names: { [me()]: S.member.name, [otherUid]: other?.name || "" }, types: { [me()]: S.member.type, [otherUid]: other?.type || "" },
+        listingId: listing?.id || "", subject: listing ? `${cName(listing.category)} ${listing.variety || ""} — ${listing.qty} ${listing.unit}` : (isEN() ? "General inquiry" : "استفسار عام"),
+        stage: "inquiry", agree: {}, unread: { [otherUid]: 0, [me()]: 0 }, lastAt: Date.now(), lastText: "", createdAt: Date.now()
+      });
+    }
+    if (intro) await sendMsg(th, intro, { from: agent ? "agent" : me() });
+    return th;
+  }
+  async function sendMsg(th, text, extra = {}) {
+    const clean = maskContacts(text);
+    const m = { from: me(), by: me(), text: clean, at: Date.now(), ...extra };
+    await db.cAdd(`threads/${th.id}/messages`, m);
+    const other = th.participants.find(p => p !== me());
+    const unread = { ...(th.unread || {}) }; unread[other] = (unread[other] || 0) + 1;
+    await db.cPatch("threads", th.id, { lastAt: m.at, lastText: clean.slice(0, 120), unread });
+    th.unread = unread;
+    await db.cAdd("notifs", { to: other, from: me(), at: Date.now(), read: false, link: "#/t/" + th.id, icon: "chat", text: `رسالة جديدة عبر رافديت: ${th.subject}` }).catch(() => {});
+    return clean !== text;
+  }
+  ACT.contactListing = async el => {
+    const l = await db.cGet("listings", el.dataset.id);
+    const th = await openThread(l.uid, { listing: l, agent: true, intro: `مرحبًا، أنا وكيل رافديت. أحد أعضاء المنصة (${typeName(S.member?.type)}${S.member?.gov ? " — " + S.member.gov : ""}) مهتم بـ${l.kind === "offer" ? "عرضك" : "طلبك"}: ${cName(l.category)} ${l.variety || ""} (${l.qty} ${l.unit}). تبقى بيانات الاتصال محجوبة، ويجري التفاوض هنا.` });
+    if (th) location.hash = "#/t/" + th.id;
+  };
+  ACT.contactMember = async el => { const th = await openThread(el.dataset.id); if (th) location.hash = "#/t/" + th.id; };
+  ACT.quote = async el => {
+    const l = el.dataset.id ? await db.cGet("listings", el.dataset.id) : null;
+    if (!(await needMember())) return;
+    const w = sheet(`<h3 class="sheet-title">${t("قدّم عرض سعر")}</h3>
+      <div class="row gap"><label class="fld"><span>${t("السعر")}</span><input id="qp" type="number" inputmode="decimal"></label><label class="fld sm"><span>&nbsp;</span><select id="qu">${opt(["د.ع/كغم", "د.ع/طن", "$/طن"], l?.priceUnit || "د.ع/كغم")}</select></label></div>
+      <label class="fld"><span>${t("الكمية")} (${t(l?.unit || "طن")})</span><input id="qq" type="number" inputmode="decimal" value="${esc(l?.qty || "")}"></label>
+      <label class="fld"><span>${t("ملاحظات")}</span><textarea id="qn" rows="2"></textarea></label>
+      <button class="btn big primary" id="qs">${icon("check")}<span>${t("إرسال")}</span></button>`);
+    $("#qs", w).onclick = async () => {
+      const price = +$("#qp", w).value; if (!price) return toast(isEN() ? "Enter a price" : "اكتب السعر", "err");
+      closeSheet();
+      const th = el.dataset.thread ? await db.cGet("threads", el.dataset.thread) : await openThread(l.uid, { listing: l });
+      if (!th) return;
+      await sendMsg(th, $("#qn", w).value.trim(), { quote: { price, unit: $("#qu", w).value, qty: +$("#qq", w).value || 0, uq: l?.unit || "طن" } });
+      if (th.stage === "inquiry") await db.cPatch("threads", th.id, { stage: "negotiation" });
+      toast(t("تم الإرسال")); location.hash = "#/t/" + th.id; if (el.dataset.thread) R.t(th.id);
+    };
+  };
+
+  // ================= الأعضاء =================
+  R.members = async (grp, params) => {
+    const G = GROUPS[grp] || GROUPS.producers;
+    const p = params || new URLSearchParams(location.hash.split("?")[1] || "");
+    setView(`${back(tn(G))}
+      <div class="sbox"><div class="sinput">${icon("search")}<input id="dq" type="search" placeholder="${t("بحث")}"></div>
+      <div class="frow"><select id="dt" class="sel"><option value="">${t("كل الأنواع")}</option>${opt(G.types.map(x => [x, typeName(x)]), p.get("type") || "", x => x[1])}</select>
+      <select id="dg" class="sel"><option value="">${t("كل المحافظات")}</option>${opt(GOVERNORATES, p.get("gov") || "")}</select>
+      <select id="dv" class="sel"><option value="">${t("كل الأصناف")}</option>${opt(VARIETIES.map(v => [v.ar, tn(v)]), "", x => x[1])}</select></div></div>
+      ${!isMember() ? `<div class="pad"><a href="#/join" class="btn primary wide">${icon("plus")}<span>${t("سجّل منشأتك")}</span></a></div>` : ""}
+      <p class="muted pad" id="dc"></p><div class="pad" id="dres"><div class="skel"></div></div>`, "market");
+    const all = (await activeMembers()).filter(m => G.types.includes(m.type));
+    const run = () => {
+      const q = norm($("#dq").value), ty = $("#dt").value, g = $("#dg").value, v = $("#dv").value;
+      const l = all.filter(m => (!ty || m.type === ty) && (!g || m.gov === g) && (!v || (m.varieties || []).concat(m.wanted || []).includes(v)) && (!q || norm([m.name, m.gov, m.city, m.country, m.about, ...(m.varieties || []), ...(m.wanted || [])].join(" ")).includes(q)));
+      $("#dc").textContent = `${num(l.length)} ${t("عضو")}`;
+      $("#dres").innerHTML = l.map(memberCard).join("") || empty("barhi", t("لا يوجد أعضاء بعد"), "", `<a href="#/join" class="btn big primary">${t("سجّل منشأتك")}</a>`);
+    };
+    ["dq", "dt", "dg", "dv"].forEach(id => $("#" + id).addEventListener(id === "dq" ? "input" : "change", run)); run();
+  };
+  R.member = async id => {
+    const m = await db.cGet("members", id).catch(() => null);
+    if (!m) return setView(back(t("الأعضاء")) + empty("barhi", isEN() ? "Not found" : "غير موجود"));
+    const ty = TYPES[m.type] || {};
+    const row = (k, v) => v ? `<div class="kv"><span>${k}</span><b>${v}</b></div>` : "";
+    const ls = (await activeListings()).filter(l => l.uid === id);
+    setView(`${back(typeName(m.type), "#/members/" + (ty.group || "producers"))}
+      <div class="mprof card" style="--c:${ty.color}">
+        <span class="mav big">${m.photo ? `<img src="${esc(m.photo)}" alt="">` : icon(ty.icon)}</span>
+        <h1>${esc(m.name)} ${verified(m)}</h1><p>${esc(typeName(m.type))} • ${esc([m.gov, m.city, m.country].filter(Boolean).join("، "))}</p>
+        ${m.verified ? `<span class="pill st-delivered">${icon("check")} ${t("عضو موثّق")}</span>` : `<span class="pill">${t("قيد التوثيق")}</span>`}
+      </div>
+      <div class="card kvs">
+        ${row(t("موقع البستان (القضاء/الناحية)"), esc(m.district))}${row(t("مساحة البستان (دونم)"), m.area && num(m.area))}${row(t("عدد أشجار النخيل"), m.palms && num(m.palms))}
+        ${row(t("الإنتاج السنوي (طن)"), m.annualProduction && num(m.annualProduction))}${row(t("الكمية المتاحة للبيع (طن)"), m.availableQty && num(m.availableQty))}${row(t("موسم الحصاد والتجهيز"), esc(m.season))}
+        ${row(t("طبيعة النشاط"), esc((m.activity || []).join("، ")))}${row(t("الاحتياج الموسمي (طن)"), m.seasonalNeed && num(m.seasonalNeed))}${row(t("الاحتياج السنوي (طن)"), m.annualNeed && num(m.annualNeed))}
+        ${row(t("الأسواق التي تعمل فيها"), esc(m.markets))}${row(t("الاختصاص الصناعي"), esc((m.specialty || []).join("، ")))}${row(t("أنواع المنتجات"), esc(m.products))}
+        ${row(t("القدرة الإنتاجية السنوية (طن)"), m.capacity && num(m.capacity))}${row(t("المواصفات والكميات المطلوبة"), esc(m.specs))}${row(t("يقبل التعاقد والتوريد المسبق"), m.forward ? "✓" : "")}
+      </div>
+      ${(m.varieties || []).length ? `<div class="card"><h3>${t("الأصناف المنتجة")}</h3><div class="tagrow">${chips(m.varieties)}</div></div>` : ""}
+      ${(m.wanted || []).length ? `<div class="card"><h3>${t("الأصناف المطلوبة")}</h3><div class="tagrow">${chips(m.wanted)}</div></div>` : ""}
+      ${m.about ? `<div class="card"><h3>${t("نبذة")}</h3><p>${esc(m.about)}</p></div>` : ""}
+      ${(m.photos || []).length ? `<div class="gallery">${m.photos.map(p => `<img src="${esc(p)}" alt="" loading="lazy">`).join("")}</div>` : ""}
+      <section class="sec"><div class="sec-h"><h2>${t("عروضه وطلباته")}</h2></div><div class="lgrid pad">${ls.map(listingCard).join("") || `<p class="muted">—</p>`}</div></section>
+      ${id !== me() ? `<div class="pad"><button class="btn big primary" data-act="contactMember" data-id="${esc(id)}">${icon("chat")}<span>${t("تواصل عبر رافديت")}</span></button></div>` : `<div class="pad"><a href="#/join" class="btn big ghost">${icon("edit")}<span>${t("تعديل")}</span></a></div>`}`, "market");
+  };
+
+  // ================= التسجيل =================
+  R.join = async params => {
+    if (!me()) return needMember();
+    await loadMember();
+    const m = S.member || {}, step0 = m.type ? 2 : 1;
+    const priv = me() ? (await db.cGet("private", me()).catch(() => null)) || {} : {};
+    const next = params.get("next");
+    if (step0 === 1 && !params.get("type")) {
+      return setView(`${back(t("سجّل في رافديت"))}
+        <div class="pad"><h2>${t("اختر نوع نشاطك")}</h2><p class="muted">${isEN() ? "One registration for your whole business. You can update it anytime." : "تسجيل واحد لمنشأتك كلها، ويمكنك تحديثه متى شئت."}</p></div>
+        <div class="typegrid">${Object.entries(TYPES).map(([k, ty], i) => `<a href="#/join?type=${k}${next ? "&next=" + encodeURIComponent(next) : ""}" class="typecard card" style="--c:${ty.color};--i:${i}"><span class="cic">${icon(ty.icon)}</span><b>${tn(ty)}</b></a>`).join("")}</div>
+        <div class="pad"><a href="#/agent?q=${encodeURIComponent(isEN() ? "register me" : "سجلني")}" class="btn ghost wide">${icon("bot")}<span>${isEN() ? "Let the agent help me" : "دع الوكيل يساعدني في التسجيل"}</span></a></div>`, "account");
+    }
+    const type = params.get("type") || m.type;
+    const grp = TYPES[type].group;
+    const f = (id, label, val = "", attrs = "") => `<label class="fld"><span>${label}</span><input id="${id}" value="${esc(val ?? "")}" ${attrs}></label>`;
+    const n = (id, label, val) => f(id, label, val || "", 'type="number" inputmode="decimal" min="0"');
+    const varSel = (name, cur) => checks(name, VARIETIES.map(v => v.ar), cur || [], x => vName(x));
+    let photo = m.photo || "", photos = m.photos || [];
+    setView(`${back(t("سجّل في رافديت"), "#/join")}
+      <div class="card form" id="jf">
+        <div class="jtype" style="--c:${TYPES[type].color}">${icon(TYPES[type].icon)}<b>${typeName(type)}</b>${m.type ? "" : `<a href="#/join">${t("تعديل")}</a>`}</div>
+        <div class="imgpick"><div class="prev round" id="jph">${photo ? `<img src="${esc(photo)}">` : icon(TYPES[type].icon)}</div><label class="btn ghost">${icon("image")}<span>${isEN() ? "Logo / photo" : "شعار أو صورة"}</span><input type="file" accept="image/*" id="jphi" hidden></label></div>
+        ${f("jn", t(grp === "producers" ? "اسم المنتج أو المنشأة" : grp === "factories" ? (isEN() ? "Factory name" : "اسم المصنع") : (isEN() ? "Trader or company name" : "اسم التاجر أو الشركة")), m.name)}
+        <div class="row gap">${f("jco", t("الدولة"), m.country || "العراق")}<label class="fld"><span>${t("المحافظة")}</span><select id="jg"><option value="">—</option>${opt(GOVERNORATES, m.gov)}</select></label></div>
+        ${f("jc", t("المدينة"), m.city)}
+        ${grp === "producers" ? `${f("jd", t("موقع البستان (القضاء/الناحية)"), m.district)}
+          <div class="row gap">${n("jar", t("مساحة البستان (دونم)"), m.area)}${n("jpa", t("عدد أشجار النخيل"), m.palms)}</div>
+          <h4>${t("الأصناف المنتجة")}</h4>${varSel("jvar", m.varieties)}
+          <div class="row gap">${n("jap", t("الإنتاج السنوي (طن)"), m.annualProduction)}${n("jaq", t("الكمية المتاحة للبيع (طن)"), m.availableQty)}</div>
+          ${f("jse", t("موسم الحصاد والتجهيز"), m.season, `placeholder="${isEN() ? "e.g. Aug–Oct" : "مثال: آب – تشرين الأول"}"`)}` : ""}
+        ${grp === "traders" ? `<h4>${t("طبيعة النشاط")}</h4>${checks("jact", TRADER_ACTS, m.activity || [])}
+          <h4>${t("الأصناف المطلوبة")}</h4>${varSel("jwant", m.wanted)}
+          <div class="row gap">${n("jsn", t("الاحتياج الموسمي (طن)"), m.seasonalNeed)}${n("jan", t("الاحتياج السنوي (طن)"), m.annualNeed)}</div>
+          ${f("jmk", t("الأسواق التي تعمل فيها"), m.markets, `placeholder="${isEN() ? "local, Gulf, Europe…" : "محلي، الخليج، أوروبا…"}"`)}` : ""}
+        ${grp === "factories" ? `<h4>${t("الاختصاص الصناعي")}</h4>${checks("jsp", FACTORY_SPECS, m.specialty || [])}
+          ${f("jpr", t("أنواع المنتجات"), m.products)}
+          <div class="row gap">${n("jcap", t("القدرة الإنتاجية السنوية (طن)"), m.capacity)}${n("jan", t("الاحتياج السنوي (طن)"), m.annualNeed)}</div>
+          <h4>${t("الأصناف المطلوبة")}</h4>${varSel("jwant", m.wanted)}
+          <label class="fld"><span>${t("المواصفات والكميات المطلوبة")}</span><div class="withmic"><textarea id="jspc" rows="2">${esc(m.specs || "")}</textarea>${micBtn("jspc")}</div></label>
+          <label class="switch"><span>${t("يقبل التعاقد والتوريد المسبق")}</span><input type="checkbox" id="jfw" ${m.forward ? "checked" : ""}><i></i></label>` : ""}
+        <label class="fld"><span>${t("نبذة")}</span><div class="withmic"><textarea id="jab" rows="3">${esc(m.about || "")}</textarea>${micBtn("jab")}</div></label>
+        ${grp !== "traders" ? `<h4>${t("الصور")}</h4><div class="gallery edit" id="jgal">${photos.map((p, i) => `<span><img src="${esc(p)}"><button data-rmph="${i}">×</button></span>`).join("")}</div>
+          <label class="btn ghost">${icon("image")}<span>${t("صور المحصول أو البستان")}</span><input type="file" accept="image/*" id="jgi" hidden multiple></label>` : ""}
+        <div class="privbox"><h3>${icon("lock")} ${t("بيانات الاتصال (خاصة ومحمية)")}</h3>
+          ${f("jcn", t("اسم المسؤول"), priv.contactName || S.profile?.name || "")}
+          <label class="fld"><span>${t("رقم الموبايل")}</span><input id="jph2" inputmode="tel" dir="ltr" value="${esc(priv.phone || S.profile?.phone || "")}"><small class="err" id="jpe"></small></label>
+          ${f("jem", t("البريد الإلكتروني (اختياري)"), priv.email || "", 'type="email" dir="ltr"')}
+          <label class="ck big"><input type="checkbox" id="jok" ${m.consentAt ? "checked" : ""}><span>${t("أوافق على سياسة الخصوصية: تُحفظ بيانات اتصالي في قاعدة محمية لا يطّلع عليها إلا صاحب المنصة ومن يفوّضه، ويجري التواصل التجاري عبر رافديت ووكيلها.")}</span></label>
+        </div>
+        <button class="btn big primary" id="jsave">${icon("check")}<span>${t("حفظ")}</span></button>
+      </div>`, "account");
+    $("#jphi").onchange = async e => { const fl = e.target.files[0]; if (!fl) return; photo = await compressImage(fl, 400); $("#jph").innerHTML = `<img src="${photo}">`; };
+    const drawGal = () => { const g = $("#jgal"); if (g) g.innerHTML = photos.map((p, i) => `<span><img src="${esc(p)}"><button data-rmph="${i}">×</button></span>`).join(""); };
+    $("#jgi") && ($("#jgi").onchange = async e => { for (const fl of [...e.target.files].slice(0, 4 - photos.length)) photos.push(await compressImage(fl, 700)); drawGal(); });
+    $("#jgal") && ($("#jgal").onclick = e => { const b = e.target.closest("[data-rmph]"); if (!b) return; e.preventDefault(); photos.splice(+b.dataset.rmph, 1); drawGal(); });
+    $("#jsave").onclick = async () => {
+      const name = $("#jn").value.trim(); if (name.length < 2) { toast(isEN() ? "Enter the name" : "اكتب الاسم", "err"); return $("#jn").focus(); }
+      const pe = phoneError($("#jph2").value); const intl = $("#jco").value.trim() && !/عراق|iraq/i.test($("#jco").value);
+      if (pe && !(intl && $("#jph2").value.replace(/\D/g, "").length >= 8)) { $("#jpe").textContent = pe; return $("#jph2").focus(); }
+      if (!$("#jok").checked) return toast(isEN() ? "Please accept the privacy policy" : "وافق على سياسة الخصوصية أولًا", "err");
+      const v = id => $("#" + id)?.value?.trim() ?? "";
+      const nv = id => +($("#" + id)?.value || 0) || 0;
+      const data = {
+        type, name, country: v("jco"), gov: v("jg"), city: v("jc"), about: maskContacts(v("jab")), photo, photos: grp !== "traders" ? photos : [],
+        district: v("jd"), area: nv("jar"), palms: nv("jpa"), varieties: getChecks("jvar"), annualProduction: nv("jap"), availableQty: nv("jaq"), season: v("jse"),
+        activity: getChecks("jact"), wanted: getChecks("jwant"), seasonalNeed: nv("jsn"), annualNeed: nv("jan"), markets: v("jmk"),
+        specialty: getChecks("jsp"), products: v("jpr"), capacity: nv("jcap"), specs: maskContacts(v("jspc")), forward: !!$("#jfw")?.checked,
+        updatedAt: Date.now(), lang: lang()
+      };
+      const b = $("#jsave"); b.disabled = true;
+      try {
+        const isNew = !S.member;
+        if (isNew) Object.assign(data, { status: "active", verified: false, createdAt: Date.now(), consentAt: Date.now() });
+        await db.cSet("members", me(), data, true);
+        const ph = normPhone($("#jph2").value);
+        await db.cSet("private", me(), { contactName: v("jcn"), phone: /^07/.test(ph) ? ph : $("#jph2").value.trim(), email: v("jem"), updatedAt: Date.now() }, true);
+        await loadMember();
+        toast(isNew ? (isEN() ? "Welcome to Rafdate!" : "أهلًا بك في رافديت!") : t("حُفظ")); if (isNew) confetti();
+        location.hash = next ? "#" + next : "#/member/" + me();
+      } catch (e) { console.error(e); toast(isEN() ? "Could not save" : "تعذّر الحفظ", "err"); b.disabled = false; }
+    };
+  };
+
+  R.me = async sub => {
+    if (sub !== "listings") return R.account();
+    if (!(await needMember())) return;
+    const l = (await db.cFind("listings", "uid", "==", me()).catch(() => [])).sort((a, b) => b.createdAt - a.createdAt);
+    setView(`${back(t("عروضي وطلباتي"), "#/account")}<div class="qact"><a href="#/post?k=offer" class="btn primary">${icon("plus")}<span>${t("عرض بيع")}</span></a><a href="#/post?k=request" class="btn blue">${icon("plus")}<span>${t("طلب شراء")}</span></a></div>
+      <div class="lgrid pad">${l.map(listingCard).join("") || empty("barhi", t("لا توجد عروض بعد"))}</div>`, "account");
+  };
+
+  // ================= المراسلات =================
+  R.inbox = async () => {
+    setView(`${back(t("الرسائل"))}<div class="tabs2"><a href="#/inbox" class="on">${icon("chat")}${t("المحادثات")}</a><a href="#/notifs">${icon("bell")}${t("الإشعارات")}</a></div><div class="pad" id="ib"><div class="skel"></div></div>`, "inbox");
+    if (!me()) return ($("#ib").innerHTML = empty("gift", t("لا توجد محادثات بعد")));
+    const l = (await db.cFind("threads", "participants", "array-contains", me()).catch(() => [])).sort((a, b) => b.lastAt - a.lastAt);
+    $("#ib").innerHTML = l.map(th => { const o = th.participants.find(p => p !== me()); const u = (th.unread || {})[me()] || 0;
+      return `<a href="#/t/${esc(th.id)}" class="trow card ${u ? "unread" : ""}"><span class="mav" style="--c:${TYPES[th.types?.[o]]?.color || "#082E57"}">${icon(TYPES[th.types?.[o]]?.icon || "user")}</span>
+        <div><b>${esc(th.names?.[o] || "")}</b><small>${esc(th.subject)}</small><p>${esc(th.lastText || "")}</p></div><div class="tside"><small>${fmtDate(th.lastAt).split("،")[0]}</small>${u ? `<i class="ub">${num(u)}</i>` : ""}<span class="stage s-${th.stage}">${stageName(th.stage)}</span></div></a>`; }).join("")
+      || empty("gift", t("لا توجد محادثات بعد"), isEN() ? "Contact a member or post an offer to start." : "تواصل مع عضو أو انشر عرضًا لتبدأ.", `<a href="#/market" class="btn big primary">${t("سوق التمور")}</a>`);
+  };
+  const STAGES = [["inquiry", "استفسار"], ["negotiation", "تفاوض"], ["agreed", "اتفاق مبدئي"], ["closed", "مغلقة"]];
+  const stageName = s => t(STAGES.find(x => x[0] === s)?.[1] || "استفسار");
+
+  let threadTimer;
+  R.t = async (id, adminView = false) => {
+    clearInterval(threadTimer);
+    const th = await db.cGet("threads", id).catch(() => null);
+    if (!th) return setView(back(t("الرسائل"), "#/inbox") + empty("gift", isEN() ? "Not found" : "غير موجودة"));
+    const other = th.participants.find(p => p !== me()) || th.participants[1];
+    const msgs = (await db.cFind(`threads/${id}/messages`).catch(() => [])).sort((a, b) => a.at - b.at);
+    if (!adminView && (th.unread || {})[me()]) { const u = { ...th.unread, [me()]: 0 }; db.cPatch("threads", id, { unread: u }).catch(() => {}); }
+    const who = m => m.from === "agent" ? `<span class="mfrom agent">${icon("bot")} ${t("وكيل رافديت")}</span>` : m.from === "admin" ? `<span class="mfrom admin">${icon("shield")} ${isEN() ? "Rafdate team" : "إدارة رافديت"}</span>` : adminView ? `<span class="mfrom">${esc(th.names?.[m.from] || "")}</span>` : "";
+    const bubble = m => `<div class="msg ${m.from === me() || (m.by === me() && m.from === "agent") ? "out" : "in"} ${m.from === "agent" ? "ag" : ""} ${m.from === "admin" ? "adm" : ""}">${who(m)}
+      ${m.quote ? `<div class="qbox">${icon("tag")}<b>${num(m.quote.price)} ${esc(m.quote.unit)}</b>${m.quote.qty ? `<small>${t("الكمية")}: ${num(m.quote.qty)} ${t(m.quote.uq || "طن")}</small>` : ""}</div>` : ""}
+      ${m.text ? `<p>${esc(m.text)}</p>` : ""}<small>${fmtDate(m.at)}</small></div>`;
+    const sIdx = STAGES.findIndex(s => s[0] === th.stage);
+    setView(`${adminView ? `<button class="btn ghost small" data-act="back" data-href="#/admin/threads">${icon("back")}<span>${t("رجوع")}</span></button>` : back(esc(adminView ? th.subject : (th.names?.[other] || "")), "#/inbox")}
+      <div class="thead card"><small>${esc(th.subject)}</small>${th.listingId ? `<a href="#/l/${esc(th.listingId)}">${isEN() ? "View listing" : "عرض المنشور"}</a>` : ""}
+        <div class="stagebar">${STAGES.map((s, i) => `<span class="${i <= sIdx ? "on" : ""}">${t(s[1])}</span>`).join("")}</div></div>
+      <div class="chat" id="chat">${msgs.map(bubble).join("") || `<p class="muted center">${t("أرقام الهواتف والبريد تُحجب تلقائيًا حمايةً للطرفين")}</p>`}</div>
+      ${!adminView && th.stage !== "closed" ? `<div class="pad row gap wrap dealbtns">
+        <button class="btn small blue" data-act="quote" data-thread="${esc(id)}" data-id="${esc(th.listingId)}">${icon("tag")}<span>${t("قدّم عرض سعر")}</span></button>
+        ${th.stage !== "agreed" ? `<button class="btn small ghost" data-act="agree" data-id="${esc(id)}">${icon("check")}<span>${t("أوافق مبدئيًا")}${(th.agree || {})[me()] ? " ✓" : ""}</span></button>` : ""}</div>` : ""}
+      <p class="hint pad">${icon("info")} ${t("رافديت ووكيلها لا يبرمان الصفقة ولا يلتزمان ماليًا؛ القرار النهائي للطرفين.")}</p>
+      <div class="composer"><textarea id="mt" rows="1" placeholder="${t("اكتب رسالتك…")}"></textarea>${micBtn("mt")}<button class="iconbtn send" id="msend" aria-label="${t("إرسال")}">${icon("send")}</button></div>`, adminView ? "" : "inbox", { noNav: adminView, admin: adminView });
+    const c = $("#chat"); c.scrollTop = c.scrollHeight; window.scrollTo(0, document.body.scrollHeight);
+    $("#msend").onclick = async () => {
+      const txt = $("#mt").value.trim(); if (!txt) return;
+      $("#msend").disabled = true;
+      if (adminView) { await db.cAdd(`threads/${id}/messages`, { from: "admin", by: me(), text: maskContacts(txt), at: Date.now() }); for (const p of th.participants) db.cAdd("notifs", { to: p, from: me(), at: Date.now(), read: false, link: "#/t/" + id, icon: "shield", text: `رسالة من إدارة رافديت: ${th.subject}` }).catch(() => {}); }
+      else { const masked = await sendMsg(th, txt); if (masked) toast(t("أرقام الهواتف والبريد تُحجب تلقائيًا حمايةً للطرفين"), "err"); }
+      R.t(id, adminView);
+    };
+    threadTimer = setInterval(async () => {
+      if (!document.body.contains(c)) return clearInterval(threadTimer);
+      const n = await db.cFind(`threads/${id}/messages`).catch(() => null);
+      if (n && n.length !== msgs.length) R.t(id, adminView);
+    }, 8000);
+  };
+  ACT.agree = async el => {
+    const th = await db.cGet("threads", el.dataset.id);
+    const agree = { ...(th.agree || {}), [me()]: true };
+    const both = th.participants.every(p => agree[p]);
+    await db.cPatch("threads", th.id, { agree, stage: both ? "agreed" : (th.stage === "inquiry" ? "negotiation" : th.stage) });
+    await sendMsg(th, both ? "اتفق الطرفان مبدئيًا. سيتواصل فريق رافديت مع الطرفين لاستكمال الإجراءات." : "أبدى أحد الطرفين موافقته المبدئية، بانتظار موافقة الطرف الآخر.", { from: "agent" });
+    if (both) confetti();
+    R.t(th.id);
+  };
+
+  R.notifs = async () => {
+    setView(`${back(t("الإشعارات"))}<div class="tabs2"><a href="#/inbox">${icon("chat")}${t("المحادثات")}</a><a href="#/notifs" class="on">${icon("bell")}${t("الإشعارات")}</a></div><div class="pad" id="nl"><div class="skel"></div></div>`, "inbox");
+    const l = me() ? (await db.cFind("notifs", "to", "==", me()).catch(() => [])).sort((a, b) => b.at - a.at) : [];
+    $("#nl").innerHTML = l.map(n => `<a href="${esc(n.link || "#/")}" class="nrow card ${n.read ? "" : "unread"}" data-nid="${esc(n.id)}">${icon(n.icon || "bell")}<div><p>${esc(n.text)}</p><small>${fmtDate(n.at)}</small></div></a>`).join("") || empty("gift", t("لا توجد إشعارات"));
+    for (const n of l.filter(n => !n.read)) db.cPatch("notifs", n.id, { read: true }).catch(() => {});
+    setTimeout(refreshBadges, 800);
+  };
+
+  // ================= الوكيل =================
+  S.agentLog ||= [];
+  const say = (who, html, extra = {}) => { S.agentLog.push({ who, html, ...extra }); drawAgent(); };
+  function drawAgent() {
+    const box = $("#alog"); if (!box) return;
+    box.innerHTML = S.agentLog.map((m, i) => `<div class="msg ${m.who === "me" ? "out" : "in ag"}">${m.who === "me" ? "" : `<span class="mfrom agent">${icon("bot")} ${t("وكيل رافديت")}</span>`}<div>${m.html}</div>${m.who !== "me" && "speechSynthesis" in window ? `<button class="speak" data-act="speak" data-i="${i}">${icon("volume")} ${t("استمع")}</button>` : ""}</div>`).join("");
+    box.scrollTop = box.scrollHeight; window.scrollTo(0, document.body.scrollHeight);
+  }
+  ACT.speak = el => {
+    const div = document.createElement("div"); div.innerHTML = S.agentLog[+el.dataset.i].html;
+    const u = new SpeechSynthesisUtterance(div.textContent.replace(/\s+/g, " ")); u.lang = isEN() ? "en-US" : "ar-SA"; speechSynthesis.cancel(); speechSynthesis.speak(u);
+  };
+  R.agent = async params => {
+    setView(`<div class="agent-head"><button class="iconbtn" data-act="back" aria-label="${t("رجوع")}">${icon(isEN() ? "next" : "back")}</button>
+      <span class="ag-ic big">${icon("bot")}</span><div><b>${t("وكيل رافديت")}</b><small>${isEN() ? "Matching • Messaging • Market" : "مطابقة • مراسلة • سوق"}</small></div></div>
+      <div class="chat agent" id="alog"></div>
+      <div class="chips pad" id="asug">${(isEN() ? ["I want to sell 20 tons of Barhi", "We need 50 tons of Zahdi for dibs", "Barhi prices", "Register my factory"] : ["أريد بيع ٢٠ طن برحي", "نحتاج ٥٠ طن زهدي لمعمل دبس", "أسعار الخستاوي", "سجّلني كمصنع", "أريد تصدير تمر إلى الخليج"]).map(s => `<button class="chip">${s}</button>`).join("")}</div>
+      <div class="composer"><textarea id="aq" rows="1" placeholder="${t("اكتب أو تكلّم: ماذا تبيع؟ ماذا تحتاج؟")}"></textarea>${micBtn("aq")}<button class="iconbtn send" id="asend">${icon("send")}</button></div>`, "agent", { noNav: false });
+    if (!S.agentLog.length) say("agent", isEN()
+      ? `Hello! I'm the Rafdate agent. Tell me what you sell or what you need — variety, quantity, province — and I'll find matching parties and contact them for you <b>without revealing anyone's phone number</b>.`
+      : `أهلًا بك! أنا وكيل رافديت. أخبرني ماذا تبيع أو ماذا تحتاج — الصنف والكمية والمحافظة — فأبحث لك عن الأطراف المناسبة وأتواصل معهم نيابةً عنك <b>دون كشف رقم أي طرف</b>.`);
+    else drawAgent();
+    const send = async txt => {
+      txt = (txt || "").trim(); if (!txt) return;
+      $("#aq").value = ""; say("me", esc(txt)); say("agent", `<span class="typing"><i></i><i></i><i></i></span>`);
+      const reply = await agentReply(txt);
+      S.agentLog.pop(); say("agent", reply.html, { data: reply.data });
+    };
+    $("#asend").onclick = () => send($("#aq").value);
+    $("#aq").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send($("#aq").value); } });
+    $("#asug").onclick = e => { const b = e.target.closest(".chip"); if (b) send(b.textContent); };
+    const q = params.get("q"); if (q) send(q);
+  };
+
+  async function agentReply(txt) {
+    const ep = settings().agentEndpoint;
+    const p = parseIntent(txt);
+    const [ls, ms] = await Promise.all([activeListings(), activeMembers()]);
+    if (ep) {
+      try {
+        const r = await fetch(ep, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang: lang(), text: txt, parsed: p, member: S.member ? { type: S.member.type, gov: S.member.gov } : null }) });
+        if (r.ok) { const j = await r.json(); if (j.reply) return { html: esc(j.reply).replace(/\n/g, "<br>") + renderHits(p, ls, ms) }; }
+      } catch (e) { console.warn("agent endpoint", e); }
+    }
+    const what = `${p.cat ? cName(p.cat) : t("تمر")}${p.variety ? " " + vName(p.variety) : ""}${p.qty ? ` (${num(p.qty)} ${t(p.unit)})` : ""}${p.gov ? ` — ${p.gov}` : ""}`;
+    if (p.intent === "register") return { html: (isEN() ? "Gladly! Choose your business type and fill in your details once. Your phone and email stay private." : "بكل سرور! اختر نوع نشاطك واملأ بياناتك مرة واحدة، ويبقى رقمك وبريدك محميَّين.") + `<div class="agbtns"><a href="#/join" class="btn small primary">${icon("users")}<span>${t("سجّل الآن")}</span></a></div>` };
+    if (p.intent === "greet") return { html: isEN() ? "Welcome! What would you like to sell or buy today?" : "أهلًا وسهلًا! ماذا تحب أن تبيع أو تشتري اليوم؟" };
+    if (p.intent === "map") return { html: `<a href="#/map" class="btn small primary">${icon("map")}<span>${t("الخارطة الجغرافية لمناطق الإنتاج")}</span></a>` };
+    if (p.intent === "price") return { html: priceSummary(p.variety, ls) };
+    if (p.intent === "sell" || p.intent === "buy") {
+      const sell = p.intent === "sell";
+      let html = isEN() ? `Understood: you want to <b>${sell ? "sell" : "buy"}</b> ${esc(what)}.` : `فهمت: تريد <b>${sell ? "بيع" : "شراء"}</b> ${esc(what)}.`;
+      if (!p.qty) html += isEN() ? " How much quantity?" : " كم الكمية تقريبًا؟";
+      html += renderHits(p, ls, ms);
+      const qs = new URLSearchParams({ k: sell ? "offer" : "request", variety: p.variety, qty: p.qty || "", unit: p.unit, cat: p.cat || "dates", gov: p.gov, scope: p.scope || "local" }).toString();
+      html += `<div class="agbtns"><a href="#/post?${qs}" class="btn small primary">${icon("tag")}<span>${t("انشر هذا في السوق")}</span></a></div>`;
+      return { html };
+    }
+    return { html: (isEN() ? "I can help you: sell or buy dates and their products, find producers, traders and factories, check market indicators, or register your business. Try: \"I need 30 tons of Zahdi\"." : "أستطيع مساعدتك في: بيع التمور ومنتجاتها أو شرائها، وإيجاد المنتجين والتجار والمصانع، ومعرفة مؤشرات السوق، وتسجيل منشأتك. جرّب أن تكتب: «أحتاج ٣٠ طن زهدي».") };
+  }
+  function renderHits(p, ls, ms) {
+    if (!(p.intent === "sell" || p.intent === "buy")) return "";
+    const sell = p.intent === "sell";
+    const hits = ls.filter(x => x.kind === (sell ? "request" : "offer") && x.uid !== me()).map(x => ({ x, s: scoreMatch(p, x) })).filter(o => o.s >= 35).sort((a, b) => b.s - a.s).slice(0, 5);
+    const fit = sell ? ["trader", "distributor", "exporter", "factory"] : ["producer", "company"];
+    const key = sell ? "wanted" : "varieties";
+    const mem = ms.filter(m => m.id !== me() && fit.includes(m.type) && (!p.variety || (m[key] || []).includes(p.variety)) && (!p.gov || !sell || true)).slice(0, 5);
+    S.agentPending = { p, listings: hits.map(h => h.x), members: mem };
+    let h = "";
+    if (hits.length) h += `<p>${isEN() ? `I found <b>${hits.length}</b> matching ${sell ? "purchase requests" : "sale offers"}:` : `وجدت <b>${num(hits.length)}</b> ${sell ? "طلب شراء مطابق" : "عرض بيع مطابق"}:`}</p><div class="agcards">${hits.map(o => listingCard(o.x)).join("")}</div>`;
+    if (mem.length) h += `<p>${isEN() ? `And <b>${mem.length}</b> registered ${sell ? "buyers" : "suppliers"} who deal in this variety.` : `و<b>${num(mem.length)}</b> من ${sell ? "المشترين" : "الموردين"} المسجلين يتعاملون بهذا الصنف.`}</p>`;
+    if (hits.length || mem.length) h += `<div class="agbtns"><button class="btn small blue" data-act="agentSend">${icon("send")}<span>${t("أرسل عبر الوكيل")}</span></button></div><small class="muted">${t("بيانات اتصالك محمية")}</small>`;
+    else h += `<p class="muted">${isEN() ? "No direct matches yet. Post it to the market and I'll notify matching parties as they join." : "لا توجد مطابقات مباشرة الآن. انشره في السوق وسأُبلغ الأطراف المناسبة حين ينضمون."}</p>`;
+    return h;
+  }
+  ACT.agentSend = async () => {
+    if (!(await needMember())) return;
+    const pend = S.agentPending; if (!pend) return;
+    const p = pend.p, sell = p.intent === "sell";
+    const what = `${cName(p.cat || "dates")}${p.variety ? " " + p.variety : ""}${p.qty ? ` (${p.qty} ${p.unit})` : ""}`;
+    const targets = new Map();
+    pend.listings.forEach(l => targets.set(l.uid, l)); pend.members.forEach(m => !targets.has(m.id) && targets.set(m.id, null));
+    let n = 0;
+    for (const [uid, l] of targets) {
+      await openThread(uid, { listing: l, agent: true, intro: `مرحبًا، أنا وكيل رافديت. لدى أحد الأعضاء (${typeName(S.member.type)}${S.member.gov ? " — " + S.member.gov : ""}) ${sell ? "عرض بيع" : "طلب شراء"}: ${what}. هل ترغبون بالتفاوض؟ تبقى بيانات الاتصال محجوبة.` });
+      n++;
+    }
+    say("agent", isEN() ? `Done — I contacted <b>${n}</b> parties on your behalf. Replies will reach you in Messages.` : `تمّ، تواصلتُ مع <b>${num(n)}</b> من الأطراف نيابةً عنك. ستصلك الردود في «الرسائل».`);
+    refreshBadges();
+  };
+
+  // ================= مؤشرات السوق =================
+  function priceSummary(variety, ls) {
+    const rows = statsByVariety(ls).filter(r => !variety || r.v === variety);
+    const ref = (settings().marketRef || []).filter(r => !variety || r.variety === variety);
+    if (!rows.length && !ref.length) return t("لا توجد بيانات كافية بعد");
+    return ref.map(r => `<p>${icon("chart")} <b>${esc(vName(r.variety))}</b>: ${num(r.min)} – ${num(r.max)} ${esc(r.unit || "د.ع/كغم")} <small class="muted">(${t("أسعار استرشادية")})</small></p>`).join("")
+      + rows.map(r => `<p><b>${esc(vName(r.v))}</b>: ${num(r.offers)} ${t("عروض")} / ${num(r.reqs)} ${t("طلبات")}${r.avgOffer ? ` — ${t("متوسط سعر العروض")} ${num(r.avgOffer)} د.ع/كغم` : ""}</p>`).join("") + `<a href="#/prices" class="btn small ghost">${t("مؤشرات السوق والأسعار")}</a>`;
+  }
+  function statsByVariety(ls) {
+    const by = {};
+    for (const l of ls) {
+      const v = l.variety || (isEN() ? "Unspecified" : "غير محدد");
+      const r = by[v] ||= { v, offers: 0, reqs: 0, qo: 0, qr: 0, po: [], pr: [] };
+      const q = tons(l);
+      if (l.kind === "offer") { r.offers++; r.qo += q; } else { r.reqs++; r.qr += q; }
+      if (l.price) { const kg = l.priceUnit === "د.ع/كغم" ? l.price : l.priceUnit === "د.ع/طن" ? l.price / 1000 : 0; if (kg) (l.kind === "offer" ? r.po : r.pr).push(kg); }
+    }
+    const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
+    return Object.values(by).map(r => ({ ...r, avgOffer: avg(r.po), avgReq: avg(r.pr) })).sort((a, b) => (b.offers + b.reqs) - (a.offers + a.reqs));
+  }
+  R.prices = async () => {
+    setView(`${back(t("مؤشرات السوق والأسعار"))}<p class="hint mx">${icon("info")} ${t("المؤشرات محسوبة من العروض والطلبات المنشورة في رافديت، وهي استرشادية لا أسعار رسمية.")}</p><div id="pi"><div class="skel"></div></div>`, "market");
+    const ls = await activeListings(); const rows = statsByVariety(ls); const ref = settings().marketRef || [];
+    const tot = { o: ls.filter(l => l.kind === "offer").reduce((a, l) => a + tons(l), 0), r: ls.filter(l => l.kind === "request").reduce((a, l) => a + tons(l), 0) };
+    $("#pi").innerHTML = `
+      <div class="kpis"><div class="kpi">${icon("tag")}<b>${num(Math.round(tot.o))}</b><small>${t("الكمية المعروضة")} (${t("طن")})</small></div><div class="kpi">${icon("search")}<b>${num(Math.round(tot.r))}</b><small>${t("الكمية المطلوبة")} (${t("طن")})</small></div></div>
+      ${ref.length ? `<div class="card"><h3>${icon("chart")} ${t("أسعار استرشادية")}</h3>${ref.map(r => `<div class="kv"><span>${esc(vName(r.variety))}</span><b>${num(r.min)} – ${num(r.max)} <small>${esc(r.unit || "د.ع/كغم")}</small></b></div>`).join("")}${settings().marketRefDate ? `<small class="muted">${esc(settings().marketRefDate)}</small>` : ""}</div>` : ""}
+      ${rows.map((r, i) => { const mx = Math.max(r.qo, r.qr, 1); return `<div class="card pcardx" style="--i:${i}"><div class="row between"><h3>${esc(vName(r.v))}</h3><small>${num(r.offers)} ${t("عروض")} • ${num(r.reqs)} ${t("طلبات")}</small></div>
+        <div class="sdbar"><span>${t("الكمية المعروضة")}</span><i class="o" style="--w:${(r.qo / mx) * 100}%"></i><b>${num(Math.round(r.qo))} ${t("طن")}</b></div>
+        <div class="sdbar"><span>${t("الكمية المطلوبة")}</span><i class="r" style="--w:${(r.qr / mx) * 100}%"></i><b>${num(Math.round(r.qr))} ${t("طن")}</b></div>
+        ${r.avgOffer || r.avgReq ? `<div class="row between sm">${r.avgOffer ? `<span>${t("متوسط سعر العروض")}: <b>${num(r.avgOffer)}</b> د.ع/كغم</span>` : ""}${r.avgReq ? `<span>${t("متوسط سعر الطلبات")}: <b>${num(r.avgReq)}</b> د.ع/كغم</span>` : ""}</div>` : ""}</div>`; }).join("")
+      || (ref.length ? "" : empty("barhi", t("لا توجد بيانات كافية بعد")))}`;
+  };
+
+  // ================= الخارطة =================
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve(window.L);
+    return new Promise((res, rej) => {
+      const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"; document.head.appendChild(css);
+      const s = document.createElement("script"); s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; s.onload = () => res(window.L); s.onerror = rej; document.head.appendChild(s);
+    });
+  }
+  R.map = async () => {
+    setView(`${back(t("الخارطة الجغرافية لمناطق الإنتاج"))}<div class="mapbox card"><div id="lmap"></div></div>
+      <div class="legend pad"><span><i class="lg p"></i>${t("منتجون")}</span><span><i class="lg o"></i>${t("عروض بيع")}</span><span><i class="lg f"></i>${t("المصانع والصناعات التحويلية")}</span></div>
+      <p class="hint mx">${icon("shield")} ${isEN() ? "The map shows province-level totals only; exact orchard locations stay private." : "تعرض الخارطة مجاميع على مستوى المحافظة فقط، وتبقى مواقع البساتين الدقيقة خاصة."}</p><div class="pad" id="glist"></div>`, "market");
+    const [ls, ms] = await Promise.all([activeListings(), activeMembers()]);
+    const by = Object.fromEntries(GOVERNORATES.map(g => [g, { p: 0, o: 0, f: 0, palms: 0, vars: {} }]));
+    ms.forEach(m => { const b = by[m.gov]; if (!b) return; if (TYPES[m.type]?.group === "producers") { b.p++; b.palms += m.palms || 0; (m.varieties || []).forEach(v => b.vars[v] = (b.vars[v] || 0) + 1); } if (m.type === "factory") b.f++; });
+    ls.forEach(l => { const b = by[l.gov]; if (b && l.kind === "offer") { b.o++; if (l.variety) b.vars[l.variety] = (b.vars[l.variety] || 0) + 1; } });
+    const top = b => Object.entries(b.vars).sort((a, c) => c[1] - a[1]).slice(0, 3).map(x => vName(x[0])).join("، ");
+    $("#glist").innerHTML = Object.entries(by).filter(([, b]) => b.p || b.o || b.f).sort((a, b) => (b[1].p + b[1].o) - (a[1].p + a[1].o))
+      .map(([g, b]) => `<a href="#/members/producers?gov=${encodeURIComponent(g)}" class="grow card"><b>${g}</b><span>${icon("leaf")} ${num(b.p)}</span><span>${icon("tag")} ${num(b.o)}</span><span>${icon("factory")} ${num(b.f)}</span><small>${esc(top(b))}</small></a>`).join("")
+      || `<p class="muted">${t("لا توجد بيانات كافية بعد")}</p>`;
+    try {
+      const L = await loadLeaflet(); const el = $("#lmap"); if (!el) return;
+      const map = L.map(el, { zoomControl: true, attributionControl: true }).setView([33.2, 43.9], 5.6);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, attribution: "© OpenStreetMap" }).addTo(map);
+      for (const [g, b] of Object.entries(by)) {
+        const ll = GOV_LL[g]; if (!ll) continue;
+        const n = b.p + b.o + b.f;
+        L.circleMarker(ll, { radius: 7 + Math.min(22, n * 2.5), color: "#082E57", weight: 2, fillColor: n ? "#3E7D1A" : "#0D8BE8", fillOpacity: n ? .6 : .25 }).addTo(map)
+          .bindPopup(`<div dir="rtl" style="font-family:Cairo,sans-serif"><b>${g}</b><br>${t("منتجون")}: ${num(b.p)}<br>${t("عروض بيع")}: ${num(b.o)}<br>${tn(GROUPS.factories)}: ${num(b.f)}${b.palms ? `<br>${t("عدد أشجار النخيل")}: ${num(b.palms)}` : ""}${top(b) ? `<br>${esc(top(b))}` : ""}<br><a href="#/members/producers?gov=${encodeURIComponent(g)}">${t("المزيد")}</a></div>`);
+      }
+      setTimeout(() => map.invalidateSize(), 300);
+    } catch (e) { const el = $("#lmap"); if (el) el.innerHTML = `<p class="muted pad">${isEN() ? "Map needs an internet connection." : "تحتاج الخارطة إلى اتصال بالإنترنت."}</p>`; }
+  };
+
+  // ================= الإدارة =================
+  const csv = (rows) => rows.map(r => r.map(x => `"${String(x ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const download = (name, text) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" })); a.download = name; a.click(); };
+
+  const origAdmin = R.admin;
+  R.admin = async () => {
+    await origAdmin();
+    const body = $(".adm-body"); if (!body) return;
+    const [ms, ls, th] = await Promise.all([db.cFind("members").catch(() => []), db.cFind("listings").catch(() => []), db.cFind("threads").catch(() => [])]);
+    const box = document.createElement("div");
+    box.innerHTML = `<div class="card platform-k"><h3>${icon("globe")} المنصة التجارية</h3><div class="kpis in">
+      <a href="#/admin/members" class="kpi">${icon("users")}<b>${ar(ms.length)}</b><small>عضو مسجّل (${ar(ms.filter(m => !m.verified).length)} بانتظار التوثيق)</small></a>
+      <a href="#/admin/listings" class="kpi">${icon("tag")}<b>${ar(ls.filter(l => l.kind === "offer" && l.status === "active").length)}</b><small>عرض بيع نشط</small></a>
+      <a href="#/admin/listings" class="kpi">${icon("search")}<b>${ar(ls.filter(l => l.kind === "request" && l.status === "active").length)}</b><small>طلب شراء نشط</small></a>
+      <a href="#/admin/threads" class="kpi warn">${icon("chat")}<b>${ar(th.filter(x => x.stage === "agreed").length)}</b><small>صفقة باتفاق مبدئي تنتظر المتابعة</small></a></div></div>`;
+    body.prepend(box);
+  };
+  R["admin/members"] = async () => {
+    if (!S.user?.isAdmin) return (location.hash = "#/");
+    K.admShell("members", `<div class="skel"></div>`);
+    const [ms, pv] = await Promise.all([db.cFind("members"), db.cFind("private").catch(() => [])]);
+    const P = Object.fromEntries(pv.map(p => [p.id, p]));
+    K.admShell("members", `<div class="row gap pad wrap"><button class="btn small ghost" data-act="csvMembers">${icon("download")}<span>تصدير الأعضاء وبيانات الاتصال (CSV)</span></button></div>
+      <div class="sinput mt">${icon("search")}<input id="ams" placeholder="بحث بالاسم أو الرقم أو المحافظة"></div>
+      <div class="chips pad">${[["", "الكل"], ...Object.entries(TYPES).map(([k, v]) => [k, v.ar])].map(([k, n]) => `<button class="chip ${k ? "" : "on"}" data-ty="${k}">${n}</button>`).join("")}</div>
+      <div id="aml">${ms.sort((a, b) => b.createdAt - a.createdAt).map(m => { const p = P[m.id] || {}; return `<div class="arow card" data-n="${esc([m.name, m.gov, p.phone, p.contactName, p.email].join(" "))}" data-ty="${m.type}">
+        <span class="aimg" style="color:${TYPES[m.type]?.color}">${m.photo ? `<img src="${esc(m.photo)}">` : icon(TYPES[m.type]?.icon || "user")}</span>
+        <div><b>${esc(m.name)} ${verified(m)}</b><small>${esc(TYPES[m.type]?.ar)} • ${esc(m.gov || m.country || "")}${m.status === "suspended" ? " • <b class='err'>موقوف</b>" : ""}</small>
+        <small class="priv">${icon("lock")} ${esc(p.contactName || "")} — <span dir="ltr">${esc(p.phone || "")}</span> ${esc(p.email || "")}</small></div>
+        <div class="col"><a class="iconbtn" href="#/member/${esc(m.id)}">${icon("user")}</a>${p.phone ? `<a class="iconbtn" href="tel:${esc(p.phone)}">${icon("phone")}</a>` : ""}
+        <button class="iconbtn ${m.verified ? "ok" : ""}" data-act="verifyMember" data-id="${esc(m.id)}" data-v="${m.verified ? 0 : 1}" title="توثيق">${icon("check")}</button>
+        <button class="iconbtn danger" data-act="suspendMember" data-id="${esc(m.id)}" data-s="${m.status === "suspended" ? "active" : "suspended"}" title="إيقاف">${icon("x")}</button></div></div>`; }).join("") || `<p class="muted pad">لا يوجد أعضاء بعد.</p>`}</div>`);
+    let ty = "";
+    const f = () => { const q = $("#ams").value.trim(); $$("#aml .arow").forEach(r => r.hidden = (ty && r.dataset.ty !== ty) || (q && !r.dataset.n.includes(q))); };
+    $("#ams").oninput = f; $$(".chips [data-ty]").forEach(b => b.onclick = () => { ty = b.dataset.ty; $$(".chips [data-ty]").forEach(x => x.classList.toggle("on", x === b)); f(); });
+    S._csvMembers = () => download("rafdate-members.csv", csv([["الاسم", "النوع", "الدولة", "المحافظة", "المدينة", "المسؤول", "الموبايل", "البريد", "موثق", "الأصناف", "المطلوب", "تاريخ التسجيل"],
+      ...ms.map(m => { const p = P[m.id] || {}; return [m.name, TYPES[m.type]?.ar, m.country, m.gov, m.city, p.contactName, p.phone, p.email, m.verified ? "نعم" : "لا", (m.varieties || []).join("، "), (m.wanted || []).join("، "), new Date(m.createdAt).toLocaleDateString("ar-IQ")]; })]));
+  };
+  ACT.csvMembers = () => S._csvMembers && S._csvMembers();
+  ACT.verifyMember = async el => { await db.cPatch("members", el.dataset.id, { verified: el.dataset.v === "1" }); if (el.dataset.v === "1") db.cAdd("notifs", { to: el.dataset.id, from: me(), at: Date.now(), read: false, link: "#/member/" + el.dataset.id, icon: "check", text: "وثّقت إدارة رافديت عضويتك. أهلًا بك عضوًا موثّقًا." }).catch(() => {}); toast("تم التحديث"); R["admin/members"](); };
+  ACT.suspendMember = async el => { if (el.dataset.s === "suspended" && !(await ask("إيقاف هذا العضو؟ تختفي صفحته من المنصة.", "إيقاف"))) return; await db.cPatch("members", el.dataset.id, { status: el.dataset.s }); toast("تم التحديث"); R["admin/members"](); };
+
+  R["admin/listings"] = async () => {
+    if (!S.user?.isAdmin) return (location.hash = "#/");
+    const ls = (await db.cFind("listings")).sort((a, b) => b.createdAt - a.createdAt);
+    K.admShell("listings", `<div class="row gap pad wrap"><button class="btn small ghost" data-act="csvListings">${icon("download")}<span>تصدير العروض والطلبات (CSV)</span></button></div>
+      ${ls.map(l => `<div class="arow card"><span class="aimg">${listingImg(l)}</span><div><b>${l.kind === "offer" ? "عرض" : "طلب"}: ${esc(cName(l.category))} ${esc(l.variety || "")} — ${ar(l.qty)} ${esc(l.unit)}</b>
+        <small>${esc(l.ownerName)} • ${esc(l.gov || l.country || "")} • ${fmtDate(l.createdAt)}</small><span class="pill ${l.status === "active" ? "st-delivered" : "st-cancelled"}">${l.status === "active" ? "نشط" : l.status === "closed" ? "مغلق" : "مخفي"}</span></div>
+        <div class="col"><a class="iconbtn" href="#/l/${esc(l.id)}">${icon("info")}</a><button class="iconbtn" data-act="toggleListing" data-id="${esc(l.id)}" data-s="${l.status === "active" ? "hidden" : "active"}">${icon(l.status === "active" ? "x" : "check")}</button><button class="iconbtn danger" data-act="adminDelListing" data-id="${esc(l.id)}">${icon("trash")}</button></div></div>`).join("") || `<p class="muted pad">لا توجد عروض أو طلبات بعد.</p>`}`);
+    S._csvListings = () => download("rafdate-listings.csv", csv([["النوع", "الفئة", "الصنف", "الكمية", "الوحدة", "السعر", "وحدة السعر", "النطاق", "التعاقد", "المحافظة", "الدولة", "الناشر", "الحالة", "التاريخ"],
+      ...ls.map(l => [l.kind === "offer" ? "عرض بيع" : "طلب شراء", cName(l.category), l.variety, l.qty, l.unit, l.price, l.priceUnit, l.scope, l.contract, l.gov, l.country, l.ownerName, l.status, new Date(l.createdAt).toLocaleDateString("ar-IQ")])]));
+  };
+  ACT.csvListings = () => S._csvListings && S._csvListings();
+  ACT.toggleListing = async el => { await db.cPatch("listings", el.dataset.id, { status: el.dataset.s }); toast("تم التحديث"); R["admin/listings"](); };
+  ACT.adminDelListing = async el => { if (await ask("حذف هذا المنشور نهائيًّا؟", "حذف")) { await db.cDel("listings", el.dataset.id); R["admin/listings"](); } };
+
+  R["admin/threads"] = async () => {
+    if (!S.user?.isAdmin) return (location.hash = "#/");
+    const th = (await db.cFind("threads")).sort((a, b) => (b.stage === "agreed") - (a.stage === "agreed") || b.lastAt - a.lastAt);
+    K.admShell("threads", `<p class="hint mx">${icon("shield")} تطّلع الإدارة على كل المراسلات، ويمكنها الكتابة باسم «إدارة رافديت».</p>
+      ${th.map(x => `<a href="#/admin/thread/${esc(x.id)}" class="trow card"><span class="mav">${icon("chat")}</span><div><b>${esc(Object.values(x.names || {}).join(" ⇄ "))}</b><small>${esc(x.subject)}</small><p>${esc(x.lastText || "")}</p></div><div class="tside"><small>${fmtDate(x.lastAt).split("،")[0]}</small><span class="stage s-${x.stage}">${stageName(x.stage)}</span></div></a>`).join("") || `<p class="muted pad">لا توجد مراسلات بعد.</p>`}`);
+  };
+  R["admin/thread"] = id => (S.user?.isAdmin ? R.t(id, true) : (location.hash = "#/"));
+
+  R["admin/reports"] = async () => {
+    if (!S.user?.isAdmin) return (location.hash = "#/");
+    const [ms, ls, th] = await Promise.all([db.cFind("members"), db.cFind("listings"), db.cFind("threads")]);
+    const cnt = (arr, f) => arr.reduce((a, x) => { const k = f(x); if (k) a[k] = (a[k] || 0) + 1; return a; }, {});
+    const bars = (obj, color = "var(--rblue)") => { const e = Object.entries(obj).sort((a, b) => b[1] - a[1]); const mx = Math.max(1, ...e.map(x => x[1])); return e.map(([k, v]) => `<div class="hbar"><span>${esc(k)}</span><i style="--w:${(v / mx) * 100}%;background:${color}"></i><b>${ar(v)}</b></div>`).join("") || `<p class="muted">لا توجد بيانات بعد.</p>`; };
+    const active = ls.filter(l => l.status === "active");
+    const rows = statsByVariety(active);
+    K.admShell("reports", `
+      <div class="card"><h3>${icon("users")} الأعضاء حسب النوع</h3>${bars(cnt(ms, m => TYPES[m.type]?.ar))}</div>
+      <div class="card"><h3>${icon("map")} الأعضاء حسب المحافظة</h3>${bars(cnt(ms, m => m.gov), "var(--palm)")}</div>
+      <div class="card"><h3>${icon("chart")} العرض والطلب حسب الصنف (طن)</h3>${rows.map(r => { const mx = Math.max(r.qo, r.qr, 1); return `<div class="sdbar"><span>${esc(r.v)}</span><i class="o" style="--w:${(r.qo / mx) * 100}%"></i><b>${ar(Math.round(r.qo))}</b></div><div class="sdbar"><span></span><i class="r" style="--w:${(r.qr / mx) * 100}%"></i><b>${ar(Math.round(r.qr))}</b></div>`; }).join("") || `<p class="muted">لا توجد بيانات بعد.</p>`}<small class="muted">الأخضر معروض، والأزرق مطلوب.</small></div>
+      <div class="card"><h3>${icon("leaf")} حجم الإنتاج المسجّل</h3><div class="kv"><span>مجموع أشجار النخيل</span><b>${ar(ms.reduce((a, m) => a + (m.palms || 0), 0))}</b></div><div class="kv"><span>الإنتاج السنوي المعلن (طن)</span><b>${ar(ms.reduce((a, m) => a + (m.annualProduction || 0), 0))}</b></div><div class="kv"><span>احتياج المصانع والتجار السنوي (طن)</span><b>${ar(ms.reduce((a, m) => a + (m.annualNeed || 0), 0))}</b></div></div>
+      <div class="card"><h3>${icon("chat")} المراسلات والصفقات</h3>${bars(cnt(th, x => stageName(x.stage)), "var(--date)")}</div>`);
+  };
+
+  R["admin/agent"] = async () => {
+    if (!S.user?.isAdmin) return (location.hash = "#/");
+    const s = await db.getSettings();
+    K.admShell("agent", `<div class="card form"><h3>${icon("bot")} صلاحيات وكيل رافديت</h3>
+      <label class="switch"><span>المطابقة التلقائية وإشعار الأطراف عند كل نشر</span><input type="checkbox" id="ga" ${s.agentAutoMatch !== false ? "checked" : ""}><i></i></label>
+      <p class="hint">${icon("lock")} حجب أرقام الهواتف والبريد والروابط في الرسائل والمنشورات مفعّل دائمًا، والوكيل لا يبرم صفقة ولا يلتزم ماليًا.</p>
+      <label class="fld"><span>رابط خادم الذكاء الاصطناعي (اختياري)</span><input id="ge" dir="ltr" value="${esc(s.agentEndpoint || "")}" placeholder="https://…"><small class="muted">حين يُضاف يجيب الوكيل بنموذج لغوي، وتبقى المطابقة والحماية كما هي.</small></label>
+      <h3>${icon("chart")} الأسعار الاسترشادية</h3><p class="muted">سطر لكل صنف: الصنف | أدنى سعر | أعلى سعر | الوحدة</p>
+      <textarea id="gr" rows="6" dir="rtl" placeholder="برحي | 1500 | 2500 | د.ع/كغم">${esc((s.marketRef || []).map(r => [r.variety, r.min, r.max, r.unit].join(" | ")).join("\n"))}</textarea>
+      <label class="fld"><span>تاريخ أو مصدر الأسعار</span><input id="gd" value="${esc(s.marketRefDate || "")}"></label>
+      <button class="btn big primary" id="gsave">${icon("check")}<span>حفظ</span></button></div>`);
+    $("#gsave").onclick = async () => {
+      const ref = $("#gr").value.split("\n").map(x => x.split("|").map(y => y.trim())).filter(x => x[0] && x[1]).map(([variety, min, max, unit]) => ({ variety, min: +min || 0, max: +max || +min || 0, unit: unit || "د.ع/كغم" }));
+      Object.assign(s, { agentAutoMatch: $("#ga").checked, agentEndpoint: $("#ge").value.trim(), marketRef: ref, marketRefDate: $("#gd").value.trim() });
+      await db.saveSettings(s); S.settings = s; toast("حُفظت الإعدادات");
+    };
+  };
+}
