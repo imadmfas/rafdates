@@ -1,9 +1,9 @@
-import { initDB, db, DEMO, DEVICE_ID } from "./db.js";
-import { STORE, ADMINS, GUEST_MODE } from "./config.js";
-import { CATEGORIES, GOVERNORATES, ORDER_STATUSES, CANCELLED } from "./data.js";
-import { icon, logo, productArt, desertScene } from "./art.js";
-import { t, setLang, isEN } from "./i18n.js";
-import { installB2B } from "./b2b.js";
+import { initDB, db, DEMO, DEVICE_ID } from "./db.js?v=5";
+import { STORE, ADMINS, GUEST_MODE } from "./config.js?v=5";
+import { CATEGORIES, GOVERNORATES, ORDER_STATUSES, CANCELLED } from "./data.js?v=5";
+import { icon, logo, productArt, desertScene } from "./art.js?v=5";
+import { t, setLang, isEN } from "./i18n.js?v=5";
+import { installB2B } from "./b2b.js?v=5";
 
 // ================= أدوات عامة =================
 const $ = (s, r = document) => r.querySelector(s);
@@ -983,7 +983,7 @@ async function boot() {
   applyPrefs();
   try { await initDB(); } catch (e) { console.error(e); $("#app").innerHTML = `<div class="empty"><h2>تعذّر الاتصال</h2><p>تحقق من الإنترنت ثم أعد المحاولة.</p><button class="btn big primary" onclick="location.reload()">إعادة المحاولة</button></div>`; return; }
   [S.settings, S.products] = await Promise.all([db.getSettings().catch(() => null), db.listProducts().catch(() => [])]);
-  S.settings ||= (await import("./data.js")).DEFAULT_SETTINGS;
+  S.settings ||= (await import("./data.js?v=5")).DEFAULT_SETTINGS;
   let first = true;
   db.onAuth(async u => {
     if (!u && GUEST_MODE) {

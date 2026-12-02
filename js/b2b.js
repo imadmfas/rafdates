@@ -1,8 +1,8 @@
 // ================= منصة رافديت التجارية: الأعضاء، العروض والطلبات، الوكيل، المراسلات =================
-import { db } from "./db.js";
-import { t, tn, isEN, lang } from "./i18n.js";
-import { icon } from "./art.js";
-import { GOVERNORATES } from "./data.js";
+import { db } from "./db.js?v=5";
+import { t, tn, isEN, lang } from "./i18n.js?v=5";
+import { icon } from "./art.js?v=5";
+import { GOVERNORATES } from "./data.js?v=5";
 
 // ---------- القوائم الثابتة ----------
 export const TYPES = {

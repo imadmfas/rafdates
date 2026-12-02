@@ -1,6 +1,6 @@
 // طبقة البيانات: Firebase عند توفر الإعدادات، وإلا وضع تجريبي محلي
-import { FIREBASE_CONFIG, ADMINS, MAX_ADMIN_DEVICES, DEMO_ADMIN_HASHES } from "./config.js";
-import { SEED_PRODUCTS, SEED_COUPONS, DEFAULT_SETTINGS } from "./data.js";
+import { FIREBASE_CONFIG, ADMINS, MAX_ADMIN_DEVICES, DEMO_ADMIN_HASHES } from "./config.js?v=5";
+import { SEED_PRODUCTS, SEED_COUPONS, DEFAULT_SETTINGS } from "./data.js?v=5";
 
 export const DEMO = !FIREBASE_CONFIG.apiKey;
 const V = "10.12.2";
