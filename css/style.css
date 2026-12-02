@@ -705,3 +705,23 @@ body:not(.no-nav) .composer { bottom: calc(var(--nav-h) + env(safe-area-inset-bo
 .platform-k .kpis.in { padding: 0; }
 .priv { color: var(--date) !important; }
 .kpi { color: inherit; }
+
+/* إضافات الوثيقة */
+.qrow { display: grid; grid-template-columns: 44px 1fr auto; gap: .6rem; align-items: center; margin: .5rem 0; }
+.qrow b { display: block; font-size: 1.15rem; color: var(--date); } .qrow small { display: block; color: var(--muted); }
+.qrank { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--sand); font-weight: 800; color: var(--deep); }
+.qrow.best { border: 2px solid var(--palm); } .qrow.best .qrank { background: var(--g-green); color: #fff; }
+.ravg { color: var(--gold); font-size: 1.2rem; }
+.codebox { font: 700 1rem monospace; background: var(--sand); padding: .8rem; border-radius: 14px; word-break: break-all; text-align: center; user-select: all; }
+.center-row { justify-content: center; flex-wrap: wrap; }
+.agreement { text-align: start; } .agreement img { margin: 0 auto .4rem; height: auto; } .agreement h3 { text-align: center; }
+@media print { body.print-agr > *:not(.sheet-wrap) { display: none !important; } body.print-agr .sheet-wrap { position: static; background: none; } body.print-agr .sheet { transform: none; max-height: none; box-shadow: none; } body.print-agr .sheet > *:not(.agreement) { display: none !important; } }
+.bhero.small { padding-bottom: 3rem; } .bhero.small .bh-emb { width: 220px; }
+.alist { list-style: none; padding: 0; margin: 0; display: grid; gap: .4rem; }
+.alist li { display: flex; gap: .5rem; align-items: flex-start; } .alist .ic { color: var(--palm); flex: none; margin-top: .15rem; }
+.road { list-style: none; padding: 0; margin: 0; display: grid; gap: .8rem; }
+.road li { display: flex; flex-direction: column; padding-inline-start: 1rem; border-inline-start: 4px solid var(--line); }
+.road li.on { border-color: var(--palm); } .road b { color: var(--deep); } .road span { color: var(--muted); }
+.vision { background: linear-gradient(135deg, var(--card), var(--sand)); text-align: center; }
+.withmic input { flex: 1; }
+.card.kvs:not(:has(.kv)) { display: none; }

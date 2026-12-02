@@ -98,6 +98,9 @@ export function installB2B(K) {
   const { R, ACT, S, $, $$, esc, ar, setView, sheet, closeSheet, toast, ask, back, empty, compressImage, vibrate, fmtDate, confetti, phoneError, normPhone, productArt, STORE } = K;
   const num = n => (isEN() ? Number(n || 0).toLocaleString("en") : ar(n));
   const me = () => S.user?.uid || "";
+  // صلاحيات الموظفين: members (الأعضاء)، contacts (بيانات الاتصال)، listings، threads، reports
+  const can = role => !!S.user?.isAdmin || !!(S.staff?.active && (S.staff.roles || []).includes(role));
+  K.can = can;
   const isMember = () => !!S.member && S.member.status !== "suspended";
   const settings = () => S.settings || {};
 
@@ -148,6 +151,16 @@ export function installB2B(K) {
   const checks = (name, arr, cur = [], lab = x => x) => `<div class="checks">${arr.map(x => { const v = Array.isArray(x) ? x[0] : x; return `<label class="ck"><input type="checkbox" name="${name}" value="${esc(v)}" ${cur.includes(v) ? "checked" : ""}><span>${esc(lab(x))}</span></label>`; }).join("")}</div>`;
   const getChecks = (name, root = document) => $$(`input[name="${name}"]:checked`, root).map(i => i.value);
 
+  function decorateMics(root) {
+    if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) return;
+    $$('input:not([type]), input[type="text"], input[type="search"]', root).forEach(inp => {
+      if (!inp.id || inp.dir === "ltr" || inp.closest(".withmic") || inp.closest(".sinput")) return;
+      const w = document.createElement("div"); w.className = "withmic";
+      inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+      w.insertAdjacentHTML("beforeend", micBtn(inp.id));
+    });
+  }
+  K.decorateMics = decorateMics;
   ACT.dictate = el => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
     const tgt = document.getElementById(el.dataset.target); const r = new SR();
@@ -164,7 +177,7 @@ export function installB2B(K) {
       ["#/members/producers", "leaf", "المنتجون والبساتين", "#3E7D1A"], ["#/members/traders", "store", "التجار والشركات التجارية", "#0D8BE8"], ["#/members/factories", "factory", "المصانع والصناعات التحويلية", "#7A2E13"],
       ["#/shop", "box", "منتجات التمور ومشتقاتها", "#B84A1F"], ["#/trade", "globe", "الاستيراد والتصدير", "#082E57"], ["#/map", "map", "الخارطة الجغرافية لمناطق الإنتاج", "#2f6b14"],
       ["#/prices", "chart", "مؤشرات السوق والأسعار", "#0a6fc0"], ["#/agent", "bot", "وكيل رافديت للذكاء الاصطناعي", "#7A2E13"], ["#/notifs", "bell", "الإشعارات والمتابعات", "#B84A1F"],
-      ["#/account", "user", "الحسابات الشخصية والتجارية", "#082E57"]
+      ["#/account", "user", "الحسابات الشخصية والتجارية", "#082E57"], ["#/about", "info", isEN() ? "About Rafdate" : "عن رافديت", "#3E7D1A"]
     ];
     setView(`
     <section class="bhero">
@@ -188,7 +201,7 @@ export function installB2B(K) {
     <section class="sec card how"><h2>${t("كيف تعمل رافديت؟")}</h2>
       <ol><li>${icon("users")}<span>${t("سجّل منشأتك وبياناتك مرة واحدة")}</span></li><li>${icon("tag")}<span>${t("انشر عرضك أو طلبك أو أخبر الوكيل")}</span></li><li>${icon("bot")}<span>${t("يطابق الوكيل العرض والطلب ويدير التواصل")}</span></li></ol></section>
     <section class="card privacy">${icon("shield", "xl")}<div><h3>${t("بيانات اتصالك محمية")}</h3><p>${t("لا تظهر أرقام الهواتف ولا البريد لأي طرف؛ يجري التواصل كله عبر رافديت ووكيلها.")}</p></div></section>
-    <footer class="foot"><img src="icons/logo-full.webp" alt="RAFDATE رافديت" width="220"><p>${t("من أرض الرافدين إلى أسواق العالم")}</p><p class="lat">From Mesopotamia to Global Markets</p><a href="#" data-act="terms">${t("الشروط والخصوصية")}</a></footer>
+    <footer class="foot"><img src="icons/logo-full.webp" alt="RAFDATE رافديت" width="220"><p>${t("من أرض الرافدين إلى أسواق العالم")}</p><p class="lat">From Mesopotamia to Global Markets</p><a href="#/about">${isEN() ? "About Rafdate" : "عن رافديت"}</a> • <a href="#" data-act="terms">${t("الشروط والخصوصية")}</a></footer>
     `, "home");
     const [ls, ms] = await Promise.all([activeListings(), activeMembers()]);
     const offers = ls.filter(l => l.kind === "offer"), reqs = ls.filter(l => l.kind === "request");
@@ -264,12 +277,29 @@ export function installB2B(K) {
           <button class="btn big blue" data-act="quote" data-id="${esc(l.id)}">${icon("tag")}<span>${t("قدّم عرض سعر")}</span></button>`}
         <p class="hint">${icon("shield")} ${t("بيانات اتصالك محمية")}: ${t("لا تظهر أرقام الهواتف ولا البريد لأي طرف؛ يجري التواصل كله عبر رافديت ووكيلها.")}</p>
       </div>
+      ${mine ? `<section class="sec"><div class="sec-h"><h2>${icon("tag")} ${isEN() ? "Price quotes received" : "عروض الأسعار الواردة"}</h2></div><div class="pad" id="lquotes"><div class="skel"></div></div></section>` : ""}
       <section class="sec"><div class="sec-h"><h2>${icon("bot")} ${t("مطابقات مقترحة من الوكيل")}</h2></div><div class="lgrid pad" id="lmatch"><div class="skel"></div></div></section>`, "market");
+    if (mine) loadQuotes(l);
     const counter = (await activeListings()).filter(x => x.kind !== l.kind && x.uid !== l.uid)
       .map(x => ({ x, s: scoreMatch({ variety: l.variety, cat: l.category, qty: l.qty, unit: l.unit, gov: l.gov, scope: l.scope }, x) })).filter(o => o.s >= 35).sort((a, b) => b.s - a.s).slice(0, 6);
     $("#lmatch").innerHTML = counter.map(o => listingCard(o.x)).join("") || `<p class="muted">${t("لا توجد بيانات كافية بعد")}</p>`;
   };
 
+  // مقارنة عروض الأسعار الواردة على منشور واحد
+  async function loadQuotes(l) {
+    const ths = (await db.cFind("threads", "participants", "array-contains", me()).catch(() => [])).filter(x => x.listingId === l.id);
+    const qs = [];
+    for (const th of ths) {
+      const ms = await db.cFind(`threads/${th.id}/messages`).catch(() => []);
+      ms.filter(m => m.quote && m.from !== me()).forEach(m => { const kg = m.quote.unit === "د.ع/كغم" ? m.quote.price : m.quote.unit === "د.ع/طن" ? m.quote.price / 1000 : 0; qs.push({ ...m.quote, kg, at: m.at, th, who: th.names?.[m.from] || "" }); });
+    }
+    const box = $("#lquotes"); if (!box) return;
+    if (!qs.length) return (box.innerHTML = `<p class="muted">${isEN() ? "No quotes yet. The agent will notify you when one arrives." : "لا توجد عروض أسعار بعد، وسيُبلغك الوكيل حين يصل أحدها."}</p>`);
+    const buyer = l.kind === "request"; // صاحب الطلب يبحث عن أقل سعر، وصاحب العرض عن أعلاه
+    qs.sort((a, b) => (a.kg && b.kg ? (buyer ? a.kg - b.kg : b.kg - a.kg) : b.at - a.at));
+    box.innerHTML = `<p class="hint">${icon("bot")} ${isEN() ? `Sorted by the agent: ${buyer ? "lowest" : "highest"} price first (IQD/kg).` : `رتّبها الوكيل: ${buyer ? "الأقل سعرًا" : "الأعلى سعرًا"} أولًا (بالدينار للكيلوغرام).`}</p>`
+      + qs.map((q, i) => `<a href="#/t/${esc(q.th.id)}" class="qrow card ${i === 0 ? "best" : ""}"><span class="qrank">${num(i + 1)}</span><div><b>${num(q.price)} ${esc(q.unit)}</b>${q.qty ? `<small>${t("الكمية")}: ${num(q.qty)} ${t(q.uq || "طن")}</small>` : ""}<small>${esc(q.who)} • ${fmtDate(q.at)}</small></div>${i === 0 ? `<span class="pill st-delivered">${isEN() ? "Best" : "الأفضل"}</span>` : ""}</a>`).join("");
+  }
   ACT.closeListing = async el => { await db.cPatch("listings", el.dataset.id, { status: "closed" }); toast(t("حُفظ")); R.l(el.dataset.id); };
   ACT.delListing = async el => { if (!(await ask(isEN() ? "Delete permanently?" : "حذف نهائيًّا؟", t("حذف")))) return; await db.cDel("listings", el.dataset.id); toast(t("حُفظ")); location.hash = "#/me/listings"; };
 
@@ -304,6 +334,7 @@ export function installB2B(K) {
         <button class="btn big primary" id="psave">${icon("check")}<span>${t("انشر")}${""}</span></button>
       </div>`, "market");
     $("#psave span").textContent = id ? t("حفظ") : (isEN() ? "Publish" : "انشر الآن");
+    decorateMics($("#pform"));
     let kind = l.kind;
     $("#pk").onclick = e => { const b = e.target.closest("button"); if (!b) return; kind = b.dataset.v; $$("#pk button").forEach(x => x.classList.toggle("on", x === b)); };
     $("#pimg").onchange = async e => { const f = e.target.files[0]; if (!f) return; image = await compressImage(f, 900); $("#pprev").innerHTML = `<img src="${image}">`; };
@@ -334,7 +365,7 @@ export function installB2B(K) {
     try {
       const [ls, ms] = await Promise.all([activeListings(), activeMembers()]);
       const a = { variety: l.variety, cat: l.category, qty: l.qty, unit: l.unit, gov: l.gov, scope: l.scope };
-      const hits = ls.filter(x => x.kind !== l.kind && x.uid !== l.uid).map(x => ({ x, s: scoreMatch(a, x) })).filter(o => o.s >= 50).sort((p, q) => q.s - p.s).slice(0, 8);
+      const hits = ls.filter(x => x.kind !== l.kind && x.uid !== l.uid).map(x => ({ x, s: scoreMatch(a, x) })).filter(o => o.s >= 50).sort((p, q) => q.s - p.s).slice(0, Math.min(8, +settings().agentMaxContacts || 10));
       const what = `${cName(l.category)}${l.variety ? " " + l.variety : ""} (${l.qty} ${l.unit})`;
       const targets = new Set();
       for (const h of hits) {
@@ -456,8 +487,15 @@ export function installB2B(K) {
       ${(m.wanted || []).length ? `<div class="card"><h3>${t("الأصناف المطلوبة")}</h3><div class="tagrow">${chips(m.wanted)}</div></div>` : ""}
       ${m.about ? `<div class="card"><h3>${t("نبذة")}</h3><p>${esc(m.about)}</p></div>` : ""}
       ${(m.photos || []).length ? `<div class="gallery">${m.photos.map(p => `<img src="${esc(p)}" alt="" loading="lazy">`).join("")}</div>` : ""}
+      <section class="sec card" id="mrates"></section>
       <section class="sec"><div class="sec-h"><h2>${t("عروضه وطلباته")}</h2></div><div class="lgrid pad">${ls.map(listingCard).join("") || `<p class="muted">—</p>`}</div></section>
-      ${id !== me() ? `<div class="pad"><button class="btn big primary" data-act="contactMember" data-id="${esc(id)}">${icon("chat")}<span>${t("تواصل عبر رافديت")}</span></button></div>` : `<div class="pad"><a href="#/join" class="btn big ghost">${icon("edit")}<span>${t("تعديل")}</span></a></div>`}`, "market");
+      ${""}${id !== me() ? `<div class="pad"><button class="btn big primary" data-act="contactMember" data-id="${esc(id)}">${icon("chat")}<span>${t("تواصل عبر رافديت")}</span></button></div>` : `<div class="pad"><a href="#/join" class="btn big ghost">${icon("edit")}<span>${t("تعديل")}</span></a></div>`}`, "market");
+    const rs = (await db.cFind("ratings", "to", "==", id).catch(() => [])).sort((x, y) => y.at - x.at);
+    const box = $("#mrates"); if (!box) return;
+    if (!rs.length) { box.innerHTML = `<h3>${icon("star")} ${isEN() ? "Ratings" : "التقييمات"}</h3><p class="muted">${isEN() ? "No ratings yet. Ratings come only from completed or agreed deals." : "لا توجد تقييمات بعد. تأتي التقييمات من الصفقات المتفق عليها أو المنجزة فقط."}</p>`; return; }
+    const avg = rs.reduce((a, r) => a + r.stars, 0) / rs.length;
+    box.innerHTML = `<div class="row between"><h3>${icon("star")} ${isEN() ? "Ratings" : "التقييمات"}</h3><b class="ravg">${num(avg.toFixed(1))} ★ <small>(${num(rs.length)})</small></b></div>`
+      + rs.slice(0, 10).map(r => `<div class="rev"><div class="row between"><b>${esc(r.fromName || "")}</b><span class="rstars">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span></div>${r.text ? `<p>${esc(r.text)}</p>` : ""}<small class="muted">${fmtDate(r.at)}</small></div>`).join("");
   };
 
   // ================= التسجيل =================
@@ -505,6 +543,8 @@ export function installB2B(K) {
         ${grp !== "traders" ? `<h4>${t("الصور")}</h4><div class="gallery edit" id="jgal">${photos.map((p, i) => `<span><img src="${esc(p)}"><button data-rmph="${i}">×</button></span>`).join("")}</div>
           <label class="btn ghost">${icon("image")}<span>${t("صور المحصول أو البستان")}</span><input type="file" accept="image/*" id="jgi" hidden multiple></label>` : ""}
         <div class="privbox"><h3>${icon("lock")} ${t("بيانات الاتصال (خاصة ومحمية)")}</h3>
+          ${grp !== "traders" ? `<button type="button" class="btn ghost wide" id="jloc">${icon("map")}<span>${priv.lat ? (isEN() ? "Location saved ✓ — update" : "حُفظ الموقع ✓ — تحديث") : (isEN() ? "Set my exact location (private)" : (grp === "factories" ? "حدّد موقع المصنع الدقيق (خاص)" : "حدّد موقع البستان الدقيق (خاص)"))}</span></button>
+          <small class="muted">${isEN() ? "Stand at the orchard or factory and tap. Only the platform owner sees it." : "قف في البستان أو المصنع واضغط. لا يراه إلا صاحب المنصة."}</small>` : ""}
           ${f("jcn", t("اسم المسؤول"), priv.contactName || S.profile?.name || "")}
           <label class="fld"><span>${t("رقم الموبايل")}</span><input id="jph2" inputmode="tel" dir="ltr" value="${esc(priv.phone || S.profile?.phone || "")}"><small class="err" id="jpe"></small></label>
           ${f("jem", t("البريد الإلكتروني (اختياري)"), priv.email || "", 'type="email" dir="ltr"')}
@@ -513,6 +553,14 @@ export function installB2B(K) {
         <button class="btn big primary" id="jsave">${icon("check")}<span>${t("حفظ")}</span></button>
       </div>`, "account");
     $("#jphi").onchange = async e => { const fl = e.target.files[0]; if (!fl) return; photo = await compressImage(fl, 400); $("#jph").innerHTML = `<img src="${photo}">`; };
+    let loc = priv.lat ? { lat: priv.lat, lng: priv.lng } : null;
+    $("#jloc") && ($("#jloc").onclick = () => {
+      if (!navigator.geolocation) return toast(isEN() ? "Location not supported" : "الجهاز لا يدعم تحديد الموقع", "err");
+      $("#jloc span").textContent = isEN() ? "Locating…" : "جارٍ تحديد الموقع…";
+      navigator.geolocation.getCurrentPosition(pos => { loc = { lat: +pos.coords.latitude.toFixed(5), lng: +pos.coords.longitude.toFixed(5) }; $("#jloc span").textContent = isEN() ? "Location set ✓" : "تم تحديد الموقع ✓"; vibrate(20); },
+        () => { $("#jloc span").textContent = isEN() ? "Could not get location" : "تعذّر تحديد الموقع، اسمح للمتصفح بالوصول إليه"; }, { enableHighAccuracy: true, timeout: 15000 });
+    });
+    decorateMics($("#jf"));
     const drawGal = () => { const g = $("#jgal"); if (g) g.innerHTML = photos.map((p, i) => `<span><img src="${esc(p)}"><button data-rmph="${i}">×</button></span>`).join(""); };
     $("#jgi") && ($("#jgi").onchange = async e => { for (const fl of [...e.target.files].slice(0, 4 - photos.length)) photos.push(await compressImage(fl, 700)); drawGal(); });
     $("#jgal") && ($("#jgal").onclick = e => { const b = e.target.closest("[data-rmph]"); if (!b) return; e.preventDefault(); photos.splice(+b.dataset.rmph, 1); drawGal(); });
@@ -536,7 +584,7 @@ export function installB2B(K) {
         if (isNew) Object.assign(data, { status: "active", verified: false, createdAt: Date.now(), consentAt: Date.now() });
         await db.cSet("members", me(), data, true);
         const ph = normPhone($("#jph2").value);
-        await db.cSet("private", me(), { contactName: v("jcn"), phone: /^07/.test(ph) ? ph : $("#jph2").value.trim(), email: v("jem"), updatedAt: Date.now() }, true);
+        await db.cSet("private", me(), { contactName: v("jcn"), phone: /^07/.test(ph) ? ph : $("#jph2").value.trim(), email: v("jem"), ...(loc || {}), updatedAt: Date.now() }, true);
         await loadMember();
         toast(isNew ? (isEN() ? "Welcome to Rafdate!" : "أهلًا بك في رافديت!") : t("حُفظ")); if (isNew) confetti();
         location.hash = next ? "#" + next : "#/member/" + me();
@@ -584,7 +632,9 @@ export function installB2B(K) {
       <div class="chat" id="chat">${msgs.map(bubble).join("") || `<p class="muted center">${t("أرقام الهواتف والبريد تُحجب تلقائيًا حمايةً للطرفين")}</p>`}</div>
       ${!adminView && th.stage !== "closed" ? `<div class="pad row gap wrap dealbtns">
         <button class="btn small blue" data-act="quote" data-thread="${esc(id)}" data-id="${esc(th.listingId)}">${icon("tag")}<span>${t("قدّم عرض سعر")}</span></button>
-        ${th.stage !== "agreed" ? `<button class="btn small ghost" data-act="agree" data-id="${esc(id)}">${icon("check")}<span>${t("أوافق مبدئيًا")}${(th.agree || {})[me()] ? " ✓" : ""}</span></button>` : ""}</div>` : ""}
+        ${th.stage !== "agreed" ? `<button class="btn small ghost" data-act="agree" data-id="${esc(id)}">${icon("check")}<span>${t("أوافق مبدئيًا")}${(th.agree || {})[me()] ? " ✓" : ""}</span></button>` : ""}
+        ${th.stage === "agreed" ? `<button class="btn small ghost" data-act="dealSummary" data-id="${esc(id)}">${icon("info")}<span>${isEN() ? "Agreement summary" : "ملخص الاتفاق"}</span></button><button class="btn small ghost" data-act="closeDeal" data-id="${esc(id)}">${icon("box")}<span>${isEN() ? "Close the deal" : "إغلاق الصفقة"}</span></button>` : ""}</div>` : ""}
+      ${!adminView && ["agreed", "closed"].includes(th.stage) ? `<div class="pad"><button class="btn small primary wide" data-act="rateParty" data-id="${esc(id)}">${icon("star")}<span>${isEN() ? "Rate the other party" : "قيّم الطرف الآخر"}</span></button></div>` : ""}
       <p class="hint pad">${icon("info")} ${t("رافديت ووكيلها لا يبرمان الصفقة ولا يلتزمان ماليًا؛ القرار النهائي للطرفين.")}</p>
       <div class="composer"><textarea id="mt" rows="1" placeholder="${t("اكتب رسالتك…")}"></textarea>${micBtn("mt")}<button class="iconbtn send" id="msend" aria-label="${t("إرسال")}">${icon("send")}</button></div>`, adminView ? "" : "inbox", { noNav: adminView, admin: adminView });
     const c = $("#chat"); c.scrollTop = c.scrollHeight; window.scrollTo(0, document.body.scrollHeight);
@@ -609,6 +659,48 @@ export function installB2B(K) {
     await sendMsg(th, both ? "اتفق الطرفان مبدئيًا. سيتواصل فريق رافديت مع الطرفين لاستكمال الإجراءات." : "أبدى أحد الطرفين موافقته المبدئية، بانتظار موافقة الطرف الآخر.", { from: "agent" });
     if (both) confetti();
     R.t(th.id);
+  };
+
+  ACT.closeDeal = async el => {
+    if (!(await ask(isEN() ? "Mark this deal as closed?" : "هل تمت الصفقة وتريد إغلاقها؟", t("إغلاق")))) return;
+    const th = await db.cGet("threads", el.dataset.id);
+    await db.cPatch("threads", th.id, { stage: "closed" });
+    await sendMsg(th, "أُغلقت الصفقة. شكرًا لتعاملكم عبر رافديت، ويمكنكم الآن تقييم الطرف الآخر.", { from: "agent" });
+    R.t(th.id);
+  };
+  ACT.dealSummary = async el => {
+    const th = await db.cGet("threads", el.dataset.id);
+    const ms = (await db.cFind(`threads/${th.id}/messages`).catch(() => [])).sort((a, b) => b.at - a.at);
+    const q = ms.find(m => m.quote)?.quote;
+    const l = th.listingId ? await db.cGet("listings", th.listingId).catch(() => null) : null;
+    const [a, b] = th.participants;
+    const w = sheet(`<div class="agreement" id="agr"><img src="icons/logo-full.webp" alt="" width="120"><h3>${isEN() ? "Preliminary agreement summary" : "ملخص اتفاق مبدئي"}</h3>
+      <div class="kv"><span>${isEN() ? "Party 1" : "الطرف الأول"}</span><b>${esc(th.names?.[a])} — ${esc(typeName(th.types?.[a]))}</b></div>
+      <div class="kv"><span>${isEN() ? "Party 2" : "الطرف الثاني"}</span><b>${esc(th.names?.[b])} — ${esc(typeName(th.types?.[b]))}</b></div>
+      <div class="kv"><span>${t("المنتج")}</span><b>${esc(th.subject)}</b></div>
+      ${q ? `<div class="kv"><span>${isEN() ? "Last quoted price" : "آخر سعر معروض"}</span><b>${num(q.price)} ${esc(q.unit)}</b></div>${q.qty ? `<div class="kv"><span>${t("الكمية")}</span><b>${num(q.qty)} ${t(q.uq || "طن")}</b></div>` : ""}` : ""}
+      ${l ? `<div class="kv"><span>${t("نوع التعاقد")}</span><b>${t(CONTRACTS.find(c => c[0] === l.contract)?.[1] || "")}</b></div><div class="kv"><span>${t("موعد التوفر / التسليم")}</span><b>${esc(l.when || "—")}</b></div><div class="kv"><span>${t("المواصفات")}</span><b>${esc(l.specs || "—")}</b></div>` : ""}
+      <div class="kv"><span>${isEN() ? "Date" : "التاريخ"}</span><b>${fmtDate(Date.now())}</b></div>
+      <p class="hint">${t("رافديت ووكيلها لا يبرمان الصفقة ولا يلتزمان ماليًا؛ القرار النهائي للطرفين.")} ${isEN() ? "Rafdate's team will contact both parties to complete the procedures." : "سيتواصل فريق رافديت مع الطرفين لاستكمال الإجراءات."}</p></div>
+      <button class="btn big primary" id="agp">${icon("download")}<span>${isEN() ? "Print / save PDF" : "طباعة أو حفظ PDF"}</span></button>`);
+    $("#agp", w).onclick = () => { document.body.classList.add("print-agr"); window.print(); setTimeout(() => document.body.classList.remove("print-agr"), 500); };
+  };
+  ACT.rateParty = async el => {
+    const th = await db.cGet("threads", el.dataset.id);
+    const other = th.participants.find(p => p !== me());
+    const prev = await db.cGet("ratings", `${th.id}_${me()}`).catch(() => null);
+    let st = prev?.stars || 5;
+    const w = sheet(`<h3 class="sheet-title">${isEN() ? "Rate" : "قيّم"} ${esc(th.names?.[other] || "")}</h3>
+      <div class="rate-pick" id="rp">${[1, 2, 3, 4, 5].map(i => `<button data-v="${i}" class="${i <= st ? "on" : ""}">★</button>`).join("")}</div>
+      <label class="fld"><span>${isEN() ? "Comment (quality, commitment, delivery)" : "تعليقك (الجودة، الالتزام، التسليم)"}</span><textarea id="rt" rows="3" maxlength="300">${esc(prev?.text || "")}</textarea></label>
+      <button class="btn big primary" id="rs">${t("حفظ")}</button>`);
+    $("#rp", w).onclick = e => { const b = e.target.closest("button"); if (!b) return; st = +b.dataset.v; $$("#rp button", w).forEach(x => x.classList.toggle("on", +x.dataset.v <= st)); };
+    $("#rs", w).onclick = async () => {
+      try {
+        await db.cSet("ratings", `${th.id}_${me()}`, { from: me(), to: other, threadId: th.id, stars: st, text: maskContacts($("#rt", w).value.trim()).slice(0, 300), fromName: S.member?.name || "", at: Date.now() }, false);
+        closeSheet(); toast(isEN() ? "Thank you for your rating" : "شكرًا على تقييمك");
+      } catch (e) { console.error(e); toast(isEN() ? "Could not save" : "تعذّر الحفظ", "err"); }
+    };
   };
 
   R.notifs = async () => {
@@ -664,6 +756,8 @@ export function installB2B(K) {
       } catch (e) { console.warn("agent endpoint", e); }
     }
     const what = `${p.cat ? cName(p.cat) : t("تمر")}${p.variety ? " " + vName(p.variety) : ""}${p.qty ? ` (${num(p.qty)} ${t(p.unit)})` : ""}${p.gov ? ` — ${p.gov}` : ""}`;
+    if (S.agentReg) return regStep(txt);
+    if (p.intent === "register" && !isMember() && me() && settings().agentAllowRegister !== false) { S.agentReg = { step: "type", data: {} }; return { html: (isEN() ? "Gladly, I'll register you step by step. What is your business type? (producer, agri company, trader, distributor, importer/exporter, factory)" : "بكل سرور، سأسجّلك خطوة بخطوة، ويمكنك الإجابة بالكتابة أو بالصوت.<br>ما نوع نشاطك؟ (منتج أو صاحب بستان، شركة زراعية، تاجر، مركز توزيع، مستورد أو مصدّر، مصنع)") + typeChips() }; }
     if (p.intent === "register") return { html: (isEN() ? "Gladly! Choose your business type and fill in your details once. Your phone and email stay private." : "بكل سرور! اختر نوع نشاطك واملأ بياناتك مرة واحدة، ويبقى رقمك وبريدك محميَّين.") + `<div class="agbtns"><a href="#/join" class="btn small primary">${icon("users")}<span>${t("سجّل الآن")}</span></a></div>` };
     if (p.intent === "greet") return { html: isEN() ? "Welcome! What would you like to sell or buy today?" : "أهلًا وسهلًا! ماذا تحب أن تبيع أو تشتري اليوم؟" };
     if (p.intent === "map") return { html: `<a href="#/map" class="btn small primary">${icon("map")}<span>${t("الخارطة الجغرافية لمناطق الإنتاج")}</span></a>` };
@@ -679,6 +773,67 @@ export function installB2B(K) {
     }
     return { html: (isEN() ? "I can help you: sell or buy dates and their products, find producers, traders and factories, check market indicators, or register your business. Try: \"I need 30 tons of Zahdi\"." : "أستطيع مساعدتك في: بيع التمور ومنتجاتها أو شرائها، وإيجاد المنتجين والتجار والمصانع، ومعرفة مؤشرات السوق، وتسجيل منشأتك. جرّب أن تكتب: «أحتاج ٣٠ طن زهدي».") };
   }
+  const typeChips = () => `<div class="agbtns">${Object.entries(TYPES).map(([k, v]) => `<button class="chip" data-act="agentQuick" data-q="${esc(tn(v))}">${esc(tn(v))}</button>`).join("")}</div>`;
+  ACT.agentQuick = el => { const q = $("#aq"); if (q) { q.value = el.dataset.q; $("#asend").click(); } };
+  // التسجيل بالحوار مع الوكيل
+  async function regStep(txt) {
+    const R0 = S.agentReg, d = R0.data, n = norm(digits(txt)), en = isEN();
+    const ask = (h, extra = "") => ({ html: h + extra });
+    if (/^(الغاء|إلغاء|توقف|cancel|stop)/.test(n)) { S.agentReg = null; return ask(en ? "Registration cancelled." : "أُلغي التسجيل، يمكنك البدء من جديد متى شئت."); }
+    switch (R0.step) {
+      case "type": {
+        const map = [["مصنع", "factory"], ["معمل", "factory"], ["factory", "factory"], ["توزيع", "distributor"], ["distribut", "distributor"], ["مصدر", "exporter"], ["مستورد", "exporter"], ["تصدير", "exporter"], ["استيراد", "exporter"], ["export", "exporter"], ["import", "exporter"], ["شركه", "company"], ["مستثمر", "company"], ["company", "company"], ["investor", "company"], ["تاجر", "trader"], ["trader", "trader"], ["منتج", "producer"], ["بستان", "producer"], ["مزارع", "producer"], ["فلاح", "producer"], ["producer", "producer"], ["orchard", "producer"]];
+        const hit = map.find(([w]) => n.includes(norm(w)));
+        if (!hit) return ask(en ? "Please choose one of these types:" : "اختر نوعًا من هذه الأنواع من فضلك:", typeChips());
+        d.type = hit[1]; R0.step = "name";
+        return ask(en ? `Great — ${tn(TYPES[d.type])}. What is the name of your business?` : `ممتاز — ${tn(TYPES[d.type])}. ما اسم ${TYPES[d.type].group === "producers" ? "البستان أو المنشأة" : TYPES[d.type].group === "factories" ? "المصنع" : "المحل أو الشركة"}؟`);
+      }
+      case "name":
+        if (txt.trim().length < 2) return ask(en ? "Please write the name." : "اكتب الاسم من فضلك.");
+        d.name = maskContacts(txt.trim()).slice(0, 80); R0.step = "gov";
+        return ask(en ? "Which province (or country if outside Iraq)?" : "في أي محافظة؟ (أو اكتب الدولة إن كنت خارج العراق)");
+      case "gov": {
+        const g = GOVERNORATES.find(x => n.includes(norm(x)));
+        if (g) { d.gov = g; d.country = "العراق"; } else { d.country = txt.trim().slice(0, 40); d.gov = ""; }
+        R0.step = "vars";
+        const grp = TYPES[d.type].group;
+        return ask(en ? `Which varieties do you ${grp === "producers" ? "produce" : "need"}? (e.g. Barhi, Zahdi — or say "none")` : `ما الأصناف التي ${grp === "producers" ? "تنتجها" : "تحتاجها"}؟ (مثل: برحي، زهدي، خستاوي — أو قل «لا يوجد»)`);
+      }
+      case "vars": {
+        const vs = VARIETIES.filter(v => [v.ar, v.en, ...v.alt].some(w => n.includes(norm(w)))).map(v => v.ar);
+        if (TYPES[d.type].group === "producers") d.varieties = vs; else d.wanted = vs;
+        R0.step = "qty";
+        const grp = TYPES[d.type].group;
+        return ask((vs.length ? (en ? `Noted: ${vs.map(vName).join(", ")}. ` : `سجّلتُ: ${vs.join("، ")}. `) : "") + (en ? (grp === "producers" ? "Roughly how many tons do you produce per year?" : grp === "factories" ? "What is your annual capacity in tons?" : "How many tons do you need per year?") : (grp === "producers" ? "كم طنًا تنتج في السنة تقريبًا؟" : grp === "factories" ? "كم القدرة الإنتاجية السنوية بالطن؟" : "كم طنًا تحتاج في السنة تقريبًا؟")) + (en ? " (or \"skip\")" : " (أو قل «تخطَّ»)"));
+      }
+      case "qty": {
+        const m = n.match(/\d+(?:[.,]\d+)?/); const q = m ? parseFloat(m[0].replace(",", ".")) : 0;
+        const grp = TYPES[d.type].group;
+        if (q) { if (grp === "producers") d.annualProduction = q; else if (grp === "factories") d.capacity = q; else d.annualNeed = q; }
+        R0.step = "phone";
+        return ask(en ? "What is your mobile number? It stays private: only the platform owner sees it." : "ما رقم موبايلك؟ يبقى خاصًا ومحميًا، لا يراه إلا صاحب المنصة.");
+      }
+      case "phone": {
+        const raw = txt.trim(), e = phoneError(raw), intl = d.country && d.country !== "العراق";
+        if (e && !(intl && raw.replace(/\D/g, "").length >= 8)) return ask((en ? "That number doesn't look right: " : "الرقم غير صحيح: ") + e);
+        d.phone = e ? raw : normPhone(raw); R0.step = "consent";
+        return ask(t("أوافق على سياسة الخصوصية: تُحفظ بيانات اتصالي في قاعدة محمية لا يطّلع عليها إلا صاحب المنصة ومن يفوّضه، ويجري التواصل التجاري عبر رافديت ووكيلها.") + "<br>" + (en ? "Do you agree? (yes / no)" : "هل توافق؟ (نعم / لا)"), `<div class="agbtns"><button class="chip" data-act="agentQuick" data-q="${en ? "yes" : "نعم"}">${en ? "Yes" : "نعم، أوافق"}</button></div>`);
+      }
+      case "consent": {
+        if (!/^(نعم|اي|ايه|موافق|اوافق|yes|ok|agree)/.test(n)) { S.agentReg = null; return ask(en ? "Registration cancelled; nothing was saved." : "أُلغي التسجيل ولم يُحفظ شيء."); }
+        try {
+          const now = Date.now();
+          await db.cSet("members", me(), { type: d.type, name: d.name, gov: d.gov || "", country: d.country || "العراق", city: "", varieties: d.varieties || [], wanted: d.wanted || [],
+            annualProduction: d.annualProduction || 0, capacity: d.capacity || 0, annualNeed: d.annualNeed || 0, status: "active", verified: false, createdAt: now, updatedAt: now, consentAt: now, via: "agent", lang: lang() }, true);
+          await db.cSet("private", me(), { phone: d.phone, contactName: "", updatedAt: now }, true);
+          S.agentReg = null; await loadMember(); confetti();
+          return ask(en ? `Welcome to Rafdate, <b>${esc(d.name)}</b>! Your registration is complete. You can add photos and more details anytime.` : `أهلًا بك في رافديت يا <b>${esc(d.name)}</b>! اكتمل تسجيلك، ويمكنك إضافة الصور والتفاصيل متى شئت.`,
+            `<div class="agbtns"><a href="#/member/${esc(me())}" class="btn small primary">${icon("user")}<span>${t("عضويتي التجارية")}</span></a><a href="#/join" class="btn small ghost">${icon("edit")}<span>${isEN() ? "Add details" : "إكمال التفاصيل"}</span></a></div>`);
+        } catch (e) { console.error(e); S.agentReg = null; return ask(en ? "Could not save, please try the registration form." : "تعذّر الحفظ، جرّب نموذج التسجيل.", `<div class="agbtns"><a href="#/join" class="btn small primary">${t("سجّل الآن")}</a></div>`); }
+      }
+    }
+    S.agentReg = null; return ask("…");
+  }
   function renderHits(p, ls, ms) {
     if (!(p.intent === "sell" || p.intent === "buy")) return "";
     const sell = p.intent === "sell";
@@ -690,7 +845,7 @@ export function installB2B(K) {
     let h = "";
     if (hits.length) h += `<p>${isEN() ? `I found <b>${hits.length}</b> matching ${sell ? "purchase requests" : "sale offers"}:` : `وجدت <b>${num(hits.length)}</b> ${sell ? "طلب شراء مطابق" : "عرض بيع مطابق"}:`}</p><div class="agcards">${hits.map(o => listingCard(o.x)).join("")}</div>`;
     if (mem.length) h += `<p>${isEN() ? `And <b>${mem.length}</b> registered ${sell ? "buyers" : "suppliers"} who deal in this variety.` : `و<b>${num(mem.length)}</b> من ${sell ? "المشترين" : "الموردين"} المسجلين يتعاملون بهذا الصنف.`}</p>`;
-    if (hits.length || mem.length) h += `<div class="agbtns"><button class="btn small blue" data-act="agentSend">${icon("send")}<span>${t("أرسل عبر الوكيل")}</span></button></div><small class="muted">${t("بيانات اتصالك محمية")}</small>`;
+    if ((hits.length || mem.length) && settings().agentAllowSend !== false) h += `<div class="agbtns"><button class="btn small blue" data-act="agentSend">${icon("send")}<span>${t("أرسل عبر الوكيل")}</span></button></div><small class="muted">${t("بيانات اتصالك محمية")}</small>`;
     else h += `<p class="muted">${isEN() ? "No direct matches yet. Post it to the market and I'll notify matching parties as they join." : "لا توجد مطابقات مباشرة الآن. انشره في السوق وسأُبلغ الأطراف المناسبة حين ينضمون."}</p>`;
     return h;
   }
@@ -701,8 +856,8 @@ export function installB2B(K) {
     const what = `${cName(p.cat || "dates")}${p.variety ? " " + p.variety : ""}${p.qty ? ` (${p.qty} ${p.unit})` : ""}`;
     const targets = new Map();
     pend.listings.forEach(l => targets.set(l.uid, l)); pend.members.forEach(m => !targets.has(m.id) && targets.set(m.id, null));
-    let n = 0;
-    for (const [uid, l] of targets) {
+    let n = 0; const max = +settings().agentMaxContacts || 10;
+    for (const [uid, l] of [...targets].slice(0, max)) {
       await openThread(uid, { listing: l, agent: true, intro: `مرحبًا، أنا وكيل رافديت. لدى أحد الأعضاء (${typeName(S.member.type)}${S.member.gov ? " — " + S.member.gov : ""}) ${sell ? "عرض بيع" : "طلب شراء"}: ${what}. هل ترغبون بالتفاوض؟ تبقى بيانات الاتصال محجوبة.` });
       n++;
     }
@@ -784,6 +939,7 @@ export function installB2B(K) {
 
   const origAdmin = R.admin;
   R.admin = async () => {
+    if (!S.user?.isAdmin) { if (S.staffTabs?.length) location.hash = "#/admin/" + S.staffTabs[0]; else location.hash = "#/"; return; }
     await origAdmin();
     const body = $(".adm-body"); if (!body) return;
     const [ms, ls, th] = await Promise.all([db.cFind("members").catch(() => []), db.cFind("listings").catch(() => []), db.cFind("threads").catch(() => [])]);
@@ -796,32 +952,32 @@ export function installB2B(K) {
     body.prepend(box);
   };
   R["admin/members"] = async () => {
-    if (!S.user?.isAdmin) return (location.hash = "#/");
+    if (!can("members")) return (location.hash = "#/");
     K.admShell("members", `<div class="skel"></div>`);
-    const [ms, pv] = await Promise.all([db.cFind("members"), db.cFind("private").catch(() => [])]);
+    const [ms, pv] = await Promise.all([db.cFind("members"), can("contacts") ? db.cFind("private").catch(() => []) : Promise.resolve([])]);
     const P = Object.fromEntries(pv.map(p => [p.id, p]));
-    K.admShell("members", `<div class="row gap pad wrap"><button class="btn small ghost" data-act="csvMembers">${icon("download")}<span>تصدير الأعضاء وبيانات الاتصال (CSV)</span></button></div>
+    K.admShell("members", `<div class="row gap pad wrap">${can("contacts") ? "" : `<p class="hint">${icon("lock")} لا تشمل صلاحيتك بيانات الاتصال.</p>`}<button class="btn small ghost" data-act="csvMembers">${icon("download")}<span>تصدير الأعضاء وبيانات الاتصال (CSV)</span></button></div>
       <div class="sinput mt">${icon("search")}<input id="ams" placeholder="بحث بالاسم أو الرقم أو المحافظة"></div>
       <div class="chips pad">${[["", "الكل"], ...Object.entries(TYPES).map(([k, v]) => [k, v.ar])].map(([k, n]) => `<button class="chip ${k ? "" : "on"}" data-ty="${k}">${n}</button>`).join("")}</div>
       <div id="aml">${ms.sort((a, b) => b.createdAt - a.createdAt).map(m => { const p = P[m.id] || {}; return `<div class="arow card" data-n="${esc([m.name, m.gov, p.phone, p.contactName, p.email].join(" "))}" data-ty="${m.type}">
         <span class="aimg" style="color:${TYPES[m.type]?.color}">${m.photo ? `<img src="${esc(m.photo)}">` : icon(TYPES[m.type]?.icon || "user")}</span>
         <div><b>${esc(m.name)} ${verified(m)}</b><small>${esc(TYPES[m.type]?.ar)} • ${esc(m.gov || m.country || "")}${m.status === "suspended" ? " • <b class='err'>موقوف</b>" : ""}</small>
-        <small class="priv">${icon("lock")} ${esc(p.contactName || "")} — <span dir="ltr">${esc(p.phone || "")}</span> ${esc(p.email || "")}</small></div>
+        ${can("contacts") ? `<small class="priv">${icon("lock")} ${esc(p.contactName || "")} — <span dir="ltr">${esc(p.phone || "")}</span> ${esc(p.email || "")}${p.lat ? ` — <a href="https://maps.google.com/?q=${p.lat},${p.lng}" target="_blank" rel="noopener">الموقع</a>` : ""}</small>` : ""}</div>
         <div class="col"><a class="iconbtn" href="#/member/${esc(m.id)}">${icon("user")}</a>${p.phone ? `<a class="iconbtn" href="tel:${esc(p.phone)}">${icon("phone")}</a>` : ""}
         <button class="iconbtn ${m.verified ? "ok" : ""}" data-act="verifyMember" data-id="${esc(m.id)}" data-v="${m.verified ? 0 : 1}" title="توثيق">${icon("check")}</button>
         <button class="iconbtn danger" data-act="suspendMember" data-id="${esc(m.id)}" data-s="${m.status === "suspended" ? "active" : "suspended"}" title="إيقاف">${icon("x")}</button></div></div>`; }).join("") || `<p class="muted pad">لا يوجد أعضاء بعد.</p>`}</div>`);
     let ty = "";
     const f = () => { const q = $("#ams").value.trim(); $$("#aml .arow").forEach(r => r.hidden = (ty && r.dataset.ty !== ty) || (q && !r.dataset.n.includes(q))); };
     $("#ams").oninput = f; $$(".chips [data-ty]").forEach(b => b.onclick = () => { ty = b.dataset.ty; $$(".chips [data-ty]").forEach(x => x.classList.toggle("on", x === b)); f(); });
-    S._csvMembers = () => download("rafdate-members.csv", csv([["الاسم", "النوع", "الدولة", "المحافظة", "المدينة", "المسؤول", "الموبايل", "البريد", "موثق", "الأصناف", "المطلوب", "تاريخ التسجيل"],
-      ...ms.map(m => { const p = P[m.id] || {}; return [m.name, TYPES[m.type]?.ar, m.country, m.gov, m.city, p.contactName, p.phone, p.email, m.verified ? "نعم" : "لا", (m.varieties || []).join("، "), (m.wanted || []).join("، "), new Date(m.createdAt).toLocaleDateString("ar-IQ")]; })]));
+    S._csvMembers = () => download("rafdate-members.csv", csv([["الاسم", "النوع", "الدولة", "المحافظة", "المدينة", "المسؤول", "الموبايل", "البريد", "موثق", "الأصناف", "المطلوب", "الإحداثيات", "تاريخ التسجيل"],
+      ...ms.map(m => { const p = P[m.id] || {}; return [m.name, TYPES[m.type]?.ar, m.country, m.gov, m.city, p.contactName, p.phone, p.email, m.verified ? "نعم" : "لا", (m.varieties || []).join("، "), (m.wanted || []).join("، "), p.lat ? p.lat + "," + p.lng : "", new Date(m.createdAt).toLocaleDateString("ar-IQ")]; })]));
   };
   ACT.csvMembers = () => S._csvMembers && S._csvMembers();
   ACT.verifyMember = async el => { await db.cPatch("members", el.dataset.id, { verified: el.dataset.v === "1" }); if (el.dataset.v === "1") db.cAdd("notifs", { to: el.dataset.id, from: me(), at: Date.now(), read: false, link: "#/member/" + el.dataset.id, icon: "check", text: "وثّقت إدارة رافديت عضويتك. أهلًا بك عضوًا موثّقًا." }).catch(() => {}); toast("تم التحديث"); R["admin/members"](); };
   ACT.suspendMember = async el => { if (el.dataset.s === "suspended" && !(await ask("إيقاف هذا العضو؟ تختفي صفحته من المنصة.", "إيقاف"))) return; await db.cPatch("members", el.dataset.id, { status: el.dataset.s }); toast("تم التحديث"); R["admin/members"](); };
 
   R["admin/listings"] = async () => {
-    if (!S.user?.isAdmin) return (location.hash = "#/");
+    if (!can("listings")) return (location.hash = "#/");
     const ls = (await db.cFind("listings")).sort((a, b) => b.createdAt - a.createdAt);
     K.admShell("listings", `<div class="row gap pad wrap"><button class="btn small ghost" data-act="csvListings">${icon("download")}<span>تصدير العروض والطلبات (CSV)</span></button></div>
       ${ls.map(l => `<div class="arow card"><span class="aimg">${listingImg(l)}</span><div><b>${l.kind === "offer" ? "عرض" : "طلب"}: ${esc(cName(l.category))} ${esc(l.variety || "")} — ${ar(l.qty)} ${esc(l.unit)}</b>
@@ -835,15 +991,15 @@ export function installB2B(K) {
   ACT.adminDelListing = async el => { if (await ask("حذف هذا المنشور نهائيًّا؟", "حذف")) { await db.cDel("listings", el.dataset.id); R["admin/listings"](); } };
 
   R["admin/threads"] = async () => {
-    if (!S.user?.isAdmin) return (location.hash = "#/");
+    if (!can("threads")) return (location.hash = "#/");
     const th = (await db.cFind("threads")).sort((a, b) => (b.stage === "agreed") - (a.stage === "agreed") || b.lastAt - a.lastAt);
     K.admShell("threads", `<p class="hint mx">${icon("shield")} تطّلع الإدارة على كل المراسلات، ويمكنها الكتابة باسم «إدارة رافديت».</p>
       ${th.map(x => `<a href="#/admin/thread/${esc(x.id)}" class="trow card"><span class="mav">${icon("chat")}</span><div><b>${esc(Object.values(x.names || {}).join(" ⇄ "))}</b><small>${esc(x.subject)}</small><p>${esc(x.lastText || "")}</p></div><div class="tside"><small>${fmtDate(x.lastAt).split("،")[0]}</small><span class="stage s-${x.stage}">${stageName(x.stage)}</span></div></a>`).join("") || `<p class="muted pad">لا توجد مراسلات بعد.</p>`}`);
   };
-  R["admin/thread"] = id => (S.user?.isAdmin ? R.t(id, true) : (location.hash = "#/"));
+  R["admin/thread"] = id => (can("threads") ? R.t(id, true) : (location.hash = "#/"));
 
   R["admin/reports"] = async () => {
-    if (!S.user?.isAdmin) return (location.hash = "#/");
+    if (!can("reports")) return (location.hash = "#/");
     const [ms, ls, th] = await Promise.all([db.cFind("members"), db.cFind("listings"), db.cFind("threads")]);
     const cnt = (arr, f) => arr.reduce((a, x) => { const k = f(x); if (k) a[k] = (a[k] || 0) + 1; return a; }, {});
     const bars = (obj, color = "var(--rblue)") => { const e = Object.entries(obj).sort((a, b) => b[1] - a[1]); const mx = Math.max(1, ...e.map(x => x[1])); return e.map(([k, v]) => `<div class="hbar"><span>${esc(k)}</span><i style="--w:${(v / mx) * 100}%;background:${color}"></i><b>${ar(v)}</b></div>`).join("") || `<p class="muted">لا توجد بيانات بعد.</p>`; };
@@ -862,6 +1018,9 @@ export function installB2B(K) {
     const s = await db.getSettings();
     K.admShell("agent", `<div class="card form"><h3>${icon("bot")} صلاحيات وكيل رافديت</h3>
       <label class="switch"><span>المطابقة التلقائية وإشعار الأطراف عند كل نشر</span><input type="checkbox" id="ga" ${s.agentAutoMatch !== false ? "checked" : ""}><i></i></label>
+      <label class="switch"><span>السماح للوكيل بمراسلة الأطراف نيابةً عن العضو</span><input type="checkbox" id="gs" ${s.agentAllowSend !== false ? "checked" : ""}><i></i></label>
+      <label class="switch"><span>السماح للوكيل بتسجيل الأعضاء بالحوار</span><input type="checkbox" id="gr2" ${s.agentAllowRegister !== false ? "checked" : ""}><i></i></label>
+      <label class="fld"><span>أقصى عدد من الأطراف يراسلهم الوكيل أو يُشعرهم في المرة الواحدة</span><input id="gm" type="number" min="1" max="50" value="${s.agentMaxContacts || 10}"></label>
       <p class="hint">${icon("lock")} حجب أرقام الهواتف والبريد والروابط في الرسائل والمنشورات مفعّل دائمًا، والوكيل لا يبرم صفقة ولا يلتزم ماليًا.</p>
       <label class="fld"><span>رابط خادم الذكاء الاصطناعي (اختياري)</span><input id="ge" dir="ltr" value="${esc(s.agentEndpoint || "")}" placeholder="https://…"><small class="muted">حين يُضاف يجيب الوكيل بنموذج لغوي، وتبقى المطابقة والحماية كما هي.</small></label>
       <h3>${icon("chart")} الأسعار الاسترشادية</h3><p class="muted">سطر لكل صنف: الصنف | أدنى سعر | أعلى سعر | الوحدة</p>
@@ -870,8 +1029,90 @@ export function installB2B(K) {
       <button class="btn big primary" id="gsave">${icon("check")}<span>حفظ</span></button></div>`);
     $("#gsave").onclick = async () => {
       const ref = $("#gr").value.split("\n").map(x => x.split("|").map(y => y.trim())).filter(x => x[0] && x[1]).map(([variety, min, max, unit]) => ({ variety, min: +min || 0, max: +max || +min || 0, unit: unit || "د.ع/كغم" }));
-      Object.assign(s, { agentAutoMatch: $("#ga").checked, agentEndpoint: $("#ge").value.trim(), marketRef: ref, marketRefDate: $("#gd").value.trim() });
+      Object.assign(s, { agentAllowSend: $("#gs").checked, agentAllowRegister: $("#gr2").checked, agentMaxContacts: Math.max(1, Math.min(50, +$("#gm").value || 10)), agentAutoMatch: $("#ga").checked, agentEndpoint: $("#ge").value.trim(), marketRef: ref, marketRefDate: $("#gd").value.trim() });
       await db.saveSettings(s); S.settings = s; toast("حُفظت الإعدادات");
     };
+  };
+
+  // ================= الموظفون وصلاحياتهم =================
+  const ROLES = [["members", "الأعضاء: عرضهم وتوثيقهم وإيقافهم"], ["contacts", "بيانات الاتصال الخاصة والمواقع"], ["listings", "العروض والطلبات"], ["threads", "المراسلات والصفقات"], ["reports", "التقارير والإحصاءات"]];
+  const ROLE_TAB = { members: "members", contacts: "members", listings: "listings", threads: "threads", reports: "reports" };
+  async function loadStaff() {
+    S.staff = (me() && !S.user?.isAdmin) ? await db.cGet("staff", me()).catch(() => null) : null;
+    S.staffTabs = S.staff?.active ? [...new Set((S.staff.roles || []).map(r => ROLE_TAB[r]))] : [];
+    return S.staff;
+  }
+  K.loadStaff = loadStaff;
+  R["admin/staff"] = async () => {
+    if (!S.user?.isAdmin) return (location.hash = "#/");
+    const l = (await db.cFind("staff").catch(() => [])).sort((a, b) => b.at - a.at);
+    K.admShell("staff", `<div class="card form"><h3>${icon("users")} إضافة موظف</h3>
+      <p class="hint">${icon("info")} يفتح الموظف المنصة على جهازه، ثم «حسابي» ← «أنا موظف في رافديت»، فيظهر له رمز يرسله إليك لتلصقه هنا.</p>
+      <label class="fld"><span>رمز الموظف</span><input id="sc" dir="ltr" placeholder="رمز من ٢٠ حرفًا تقريبًا"></label>
+      <label class="fld"><span>اسم الموظف</span><input id="sn"></label>
+      <h4>الصلاحيات</h4>${checks("srole", ROLES, ["members", "listings"], x => x[1])}
+      <button class="btn big primary" id="sadd">${icon("plus")}<span>إضافة</span></button></div>
+      ${l.map(x => `<div class="arow card"><span class="aimg">${icon("user")}</span><div><b>${esc(x.name)}</b><small>${(x.roles || []).map(r => ROLES.find(y => y[0] === r)?.[1].split(":")[0]).join("، ")}</small><small dir="ltr">${esc(x.id.slice(0, 10))}…</small>${x.active ? "" : `<span class="pill st-cancelled">موقوف</span>`}</div>
+        <div class="col"><button class="iconbtn ${x.active ? "" : "ok"}" data-act="staffToggle" data-id="${esc(x.id)}" data-v="${x.active ? 0 : 1}">${icon(x.active ? "x" : "check")}</button><button class="iconbtn danger" data-act="staffDel" data-id="${esc(x.id)}">${icon("trash")}</button></div></div>`).join("") || `<p class="muted pad">لا يوجد موظفون بعد.</p>`}`);
+    $("#sadd").onclick = async () => {
+      const id = $("#sc").value.trim(), name = $("#sn").value.trim(), roles = getChecks("srole");
+      if (id.length < 10 || !name || !roles.length) return toast("اكتب الرمز والاسم واختر صلاحية واحدة على الأقل", "err");
+      await db.cSet("staff", id, { name, roles, active: true, at: Date.now(), by: me() }, false);
+      toast("أُضيف الموظف"); R["admin/staff"]();
+    };
+  };
+  ACT.staffToggle = async el => { await db.cPatch("staff", el.dataset.id, { active: el.dataset.v === "1" }); R["admin/staff"](); };
+  ACT.staffDel = async el => { if (await ask("حذف هذا الموظف وسحب صلاحياته؟", t("حذف"))) { await db.cDel("staff", el.dataset.id); R["admin/staff"](); } };
+  ACT.staffCode = () => {
+    const code = me();
+    const w = sheet(`<h3 class="sheet-title">${isEN() ? "Staff code" : "رمز الموظف"}</h3>
+      <p>${isEN() ? "Send this code to the platform owner. Once they grant you permissions, the staff panel will appear in your account." : "أرسل هذا الرمز إلى صاحب المنصة، وحين يمنحك الصلاحيات تظهر لك «لوحة الموظف» في حسابك."}</p>
+      <div class="codebox" dir="ltr">${esc(code || "—")}</div>
+      <p class="hint">${icon("info")} ${isEN() ? "Use the same browser on this device; clearing its data changes the code." : "استعمل المتصفح نفسه على هذا الجهاز، فمسح بياناته يغيّر الرمز."}</p>
+      <button class="btn big primary" id="ccopy">${icon("download")}<span>${isEN() ? "Copy" : "نسخ الرمز"}</span></button>`);
+    $("#ccopy", w).onclick = () => { navigator.clipboard?.writeText(code); toast(isEN() ? "Copied" : "نُسخ الرمز"); };
+  };
+
+  // ================= تنبيهات الجهاز =================
+  let lastUnread = -1;
+  const origBadges = refreshBadges;
+  K.refreshBadges = async () => {
+    if (!me()) return;
+    const [th, nf] = await Promise.all([db.cFind("threads", "participants", "array-contains", me()).catch(() => []), db.cFind("notifs", "to", "==", me()).catch(() => [])]);
+    const unreadN = nf.filter(x => !x.read).sort((a, b) => b.at - a.at);
+    const total = th.reduce((a, x) => a + ((x.unread || {})[me()] || 0), 0) + unreadN.length;
+    $$(".msg-badge").forEach(b => { b.textContent = num(total); b.hidden = !total; });
+    if (lastUnread >= 0 && total > lastUnread && "Notification" in window && Notification.permission === "granted" && document.visibilityState !== "visible") {
+      const body = unreadN[0]?.text || (isEN() ? "You have a new message on Rafdate" : "لديك رسالة جديدة في رافديت");
+      try { const reg = await navigator.serviceWorker?.ready; reg ? reg.showNotification("رافديت RAFDATE", { body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", dir: "rtl", lang: "ar", tag: "rafdate" }) : new Notification("رافديت RAFDATE", { body, icon: "icons/icon-192.png" }); } catch {}
+    }
+    lastUnread = total;
+  };
+  ACT.enableNotif = async () => {
+    if (!("Notification" in window)) return toast(isEN() ? "This browser doesn't support notifications" : "هذا المتصفح لا يدعم التنبيهات", "err");
+    const r = await Notification.requestPermission();
+    toast(r === "granted" ? (isEN() ? "Notifications enabled on this device" : "فُعّلت التنبيهات على هذا الجهاز") : (isEN() ? "Notifications were not allowed" : "لم يُسمح بالتنبيهات"), r === "granted" ? "ok" : "err");
+    R.account();
+  };
+
+  // ================= عن رافديت =================
+  R.about = () => {
+    const en = isEN();
+    const li = arr => `<ul class="alist">${arr.map(x => `<li>${icon("check")}<span>${x}</span></li>`).join("")}</ul>`;
+    setView(`${back(en ? "About Rafdate" : "عن رافديت")}
+      <section class="bhero small"><img class="bh-emb" src="icons/logo-full.webp" alt="RAFDATE رافديت" width="220"><p class="bh-s">${t("المنصة التجارية الذكية للتمور وصناعاتها")}</p><div class="bh-bg"><i class="w1"></i><i class="w2"></i><i class="w3"></i></div></section>
+      <div class="card"><h2>${en ? "The idea and the name" : "الفكرة وفلسفة الاسم"}</h2><p>${en ? "Rafdate is a digital trade platform specialised in dates and every industry built on them, working through a website and a mobile app powered by artificial intelligence. The name RAFDATE joins «Rafidain» (Mesopotamia) with DATE, expressing an Iraqi identity with a global trade vision." : "رافديت منصة تجارية رقمية متخصصة في قطاع التمور وجميع الصناعات المرتبطة بها، تعمل عبر موقع إلكتروني وتطبيق للهواتف الذكية مدعومين بتقنيات الذكاء الاصطناعي. ويجمع اسم RAFDATE بين «الرافدين» وكلمة DATE التي تعني التمر، تعبيرًا عن الهوية العراقية برؤية تجارية عالمية."}</p></div>
+      <div class="card"><h2>${en ? "Who is it for?" : "لمن رافديت؟"}</h2>${li(en ? ["Orchard owners and date producers", "Investors and agricultural companies", "Wholesale and retail traders", "Importers and exporters", "Distribution companies and centers", "Sorting, packing, packaging and canning factories", "Date syrup, paste and sugar factories", "Food factories and date-derived industries"] : ["أصحاب البساتين ومنتجو التمور", "المستثمرون والشركات الزراعية", "تجار الجملة والمفرد", "المستوردون والمصدّرون", "شركات ومراكز التوزيع", "مصانع فرز التمور وتعبئتها وتغليفها وتعليبها", "مصانع الدبس وعجينة التمر وسكر التمر", "مصانع المنتجات الغذائية والصناعات المرتبطة بالتمور ومشتقاتها"])}</div>
+      <div class="card"><h2>${en ? "Trade routes" : "المسارات التجارية"}</h2>${li(en ? ["Producer to wholesaler, retailer, distribution centers and factories", "Factory to traders and distributors", "Local suppliers to international importers", "Seasonal and annual contracts and forward supply"] : ["من المنتج إلى تاجر الجملة وتاجر المفرد ومراكز التوزيع والمصانع", "من المصنع إلى التجار والموزعين", "من الموردين المحليين إلى المستوردين الدوليين", "التعاقدات الموسمية والسنوية والتوريد المسبق"])}</div>
+      <div class="card"><h2>${icon("bot")} ${t("وكيل رافديت للذكاء الاصطناعي")}</h2><p>${en ? "The agent is the digital intermediary between producers, traders and factories: it receives offers and requests, understands needs, matches supply and demand, routes requests to suitable parties without revealing contact details, organises and compares price quotes, follows negotiations and sends alerts. It never concludes deals or makes financial commitments without the parties' consent." : "الوكيل هو الوسيط الرقمي بين المنتجين والتجار والمصانع: يستقبل العروض والطلبات، ويفهم الاحتياجات، ويطابق العرض والطلب، ويحوّل الطلبات إلى الأطراف المناسبة دون كشف بيانات الاتصال، وينظّم عروض الأسعار ويقارنها، ويتابع المفاوضات ويرسل التنبيهات. ولا يبرم صفقة ولا يلتزم ماليًا دون موافقة الأطراف."}</p></div>
+      <div class="card privacy">${icon("shield", "xl")}<div><h3>${t("بيانات اتصالك محمية")}</h3><p>${en ? "Phone numbers, emails and direct contact details are kept in a private, protected database available only to the platform owner and those they officially authorise, and are never shown in profiles, offers, conversations or search results." : "تُحفظ أرقام الهواتف وعناوين البريد وبيانات الاتصال المباشر في قاعدة خاصة ومحمية، لا يطّلع عليها إلا صاحب المنصة ومن يفوّضه رسميًا، ولا تظهر في الملفات التعريفية ولا العروض ولا المحادثات ولا نتائج البحث."}</p></div></div>
+      <div class="card"><h2>${en ? "Roadmap" : "مراحل التنفيذ"}</h2><ol class="road">
+        <li class="on"><b>${en ? "Phase 1 — Market & database" : "المرحلة الأولى: بناء السوق وقاعدة البيانات"}</b><span>${en ? "Registering producers, traders and factories, organising offers and requests, and running the agent for matching and communication." : "استقطاب المنتجين والتجار والمصانع وتسجيلهم، وتنظيم العروض والطلبات، وتشغيل الوكيل للمطابقة وإدارة التواصل."}</span></li>
+        <li class="on"><b>${en ? "Phase 2 — Organising trade" : "المرحلة الثانية: تنظيم العمليات التجارية"}</b><span>${en ? "Verification, ratings, negotiations, price quotes, agreements and market indicators." : "التحقق والتقييم والمفاوضات وعروض الأسعار والاتفاقات ومؤشرات السوق."}</span></li>
+        <li><b>${en ? "Phase 3 — Expansion & revenue" : "المرحلة الثالثة: التوسع التجاري وتحقيق الإيرادات"}</b><span>${en ? "Subscriptions, commissions, logistics, inspection and quality, storage, export and e-contracts." : "الاشتراكات والعمولات والخدمات اللوجستية والفحص والجودة والتخزين والتصدير والعقود الإلكترونية."}</span></li></ol></div>
+      <div class="card"><h2>${en ? "Investment model" : "النموذج الاستثماري"}</h2><p>${en ? "Rafdate's value lies in building a specialised trade network and a broad, renewable database, and in managing the flow of trade opportunities in the dates sector. Future revenue: business subscriptions, deal commissions, promoted offers and ads, economic reports and information, supply and export services, and supporting logistics." : "تكمن قيمة رافديت في بناء شبكة تجارية متخصصة وقاعدة بيانات واسعة ومتجددة، وإدارة تدفق الفرص والطلبات التجارية في قطاع التمور. ومن مصادر إيراداتها المستقبلية: الاشتراكات التجارية، وعمولات الصفقات، وترويج العروض والإعلانات، والتقارير والمعلومات الاقتصادية، وخدمات التوريد والتصدير، والخدمات اللوجستية والتجارية المساندة."}</p></div>
+      <div class="card vision"><h2>${en ? "Our vision" : "رؤيتنا"}</h2><p>${en ? "To become a leading global trade platform and the specialised digital reference for dates and their industries: the smart link between production, markets and factories, developing trade, widening markets and creating new economic and investment opportunities." : "أن تصبح رافديت منصة تجارية عالمية رائدة ومرجعًا رقميًا متخصصًا في قطاع التمور وصناعاتها، وحلقة الربط الذكية بين مصادر الإنتاج والأسواق والمصانع، بما يسهم في تطوير التجارة وتوسيع الأسواق وخلق فرص اقتصادية واستثمارية جديدة."}</p>
+      <p class="bh-m">${t("من أرض الرافدين إلى أسواق العالم")}</p><p class="lat center">From Mesopotamia to Global Markets</p></div>
+      <div class="qact"><a href="#/join" class="btn big primary">${icon("users")}<span>${t("سجّل منشأتك")}</span></a><a href="#/agent" class="btn big blue">${icon("bot")}<span>${t("الوكيل")}</span></a></div>`, "home");
   };
 }

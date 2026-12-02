@@ -586,6 +586,7 @@ R.account = () => {
     <div class="seg two" id="lg"><button data-v="ar" class="${isEN() ? "" : "on"}">العربية</button><button data-v="en" class="${isEN() ? "on" : ""}">English</button></div>
     <h3>${icon("text")} حجم الخط</h3>
     <div class="seg" id="fs">${[["1", "عادي"], ["2", "كبير"], ["3", "كبير جدًا"]].map(([v, t]) => `<button data-v="${v}" class="${String(S.prefs.fs) === v ? "on" : ""}" style="font-size:${.8 + v * .15}em">${t}</button>`).join("")}</div>
+    ${"Notification" in window && Notification.permission !== "granted" && u.uid ? `<button class="btn big ghost" data-act="enableNotif">${icon("bell")}<span>${isEN() ? "Enable notifications on this device" : "تفعيل التنبيهات على هذا الجهاز"}</span></button>` : ""}
     <label class="switch"><span>${icon("moon")} الوضع الليلي</span><input type="checkbox" id="dk" ${S.prefs.dark ? "checked" : ""}><i></i></label>
     ${S.installEvt ? `<button class="btn big ghost" data-act="install">${icon("download")}<span>تثبيت التطبيق على الشاشة</span></button>` :
       /iphone|ipad/i.test(navigator.userAgent) && !navigator.standalone ? `<p class="hint">${icon("download")} لتثبيت التطبيق على آيفون: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p>` : ""}
@@ -593,7 +594,8 @@ R.account = () => {
     ${u.isGuest ? "" : `<button class="lrow" data-act="logout">${icon("logout")}<span>تسجيل الخروج</span>${icon("next")}</button>`}
     ${S.user && !S.user.isAdmin && !u.isGuest ? `<button class="lrow danger" data-act="deleteAccount">${icon("info")}<span>حذف حسابي نهائيًّا</span>${icon("next")}</button>` : ""}
   </div>
-  <button class="admin-key inline" data-act="adminLogin">${icon("shield")}<span>دخول المدير</span></button>
+  ${S.staffTabs?.length ? `<a href="#/admin/${S.staffTabs[0]}" class="btn big blue wide mx">${icon("shield")}<span>لوحة الموظف</span></a>` : ""}
+  <div class="row gap center-row"><button class="admin-key inline" data-act="adminLogin">${icon("shield")}<span>دخول المدير</span></button>${u.uid && !S.staffTabs?.length ? `<button class="admin-key inline" data-act="staffCode">${icon("users")}<span>${isEN() ? "I'm Rafdate staff" : "أنا موظف في رافديت"}</span></button>` : ""}</div>
   <p class="ver muted">${STORE.name} • الإصدار ١٫٠</p>`, "account");
   $("#fs").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.prefs.fs = +b.dataset.v; ls.set("rd_prefs", S.prefs); applyPrefs(); $$("#fs button").forEach(x => x.classList.toggle("on", x === b)); };
   $("#dk").onchange = e => { S.prefs.dark = e.target.checked; ls.set("rd_prefs", S.prefs); applyPrefs(); };
@@ -709,10 +711,10 @@ R["seller/new"] = async params => {
 };
 
 // ================= لوحة الإدارة =================
-const ADM_TABS = [["", "chart", "الرئيسية"], ["members", "users", "الأعضاء"], ["listings", "tag", "العروض والطلبات"], ["threads", "chat", "المراسلات"], ["reports", "chart", "التقارير"], ["agent", "bot", "الوكيل"], ["orders", "bag", "طلبات المتجر"], ["products", "box", "المنتجات"], ["sellers", "store", "البائعون"], ["users", "users", "الزبائن"], ["coupons", "tag", "الكوبونات"], ["settings", "settings", "الإعدادات"], ["devices", "shield", "الأجهزة"]];
+const ADM_TABS = [["", "chart", "الرئيسية"], ["members", "users", "الأعضاء"], ["listings", "tag", "العروض والطلبات"], ["threads", "chat", "المراسلات"], ["reports", "chart", "التقارير"], ["agent", "bot", "الوكيل"], ["staff", "shield", "الموظفون"], ["orders", "bag", "طلبات المتجر"], ["products", "box", "المنتجات"], ["sellers", "store", "البائعون"], ["users", "users", "الزبائن"], ["coupons", "tag", "الكوبونات"], ["settings", "settings", "الإعدادات"], ["devices", "shield", "الأجهزة"]];
 const admShell = (cur, body) => setView(`
-  <div class="adm-head"><div class="row gap">${logo(40)}<div><b>لوحة إدارة رافديت</b><small>${esc(S.user.name)}</small></div></div><button class="iconbtn" data-act="logout" aria-label="خروج">${icon("logout")}</button></div>
-  <div class="adm-tabs">${ADM_TABS.map(([k, ic, t]) => `<a href="#/admin${k ? "/" + k : ""}" class="${cur === k ? "on" : ""}">${icon(ic)}<span>${t}</span></a>`).join("")}</div>
+  <div class="adm-head"><div class="row gap">${logo(40)}<div><b>${S.user.isAdmin ? "لوحة إدارة رافديت" : "لوحة الموظف — رافديت"}</b><small>${esc(S.user.isAdmin ? S.user.name : (S.staff?.name || ""))}</small></div></div>${S.user.isAdmin ? `<button class="iconbtn" data-act="logout" aria-label="خروج">${icon("logout")}</button>` : `<a class="iconbtn" href="#/" aria-label="المنصة">${icon("home")}</a>`}</div>
+  <div class="adm-tabs">${(S.user.isAdmin ? ADM_TABS : ADM_TABS.filter(([k]) => (S.staffTabs || []).includes(k))).map(([k, ic, t]) => `<a href="#/admin${k ? "/" + k : ""}" class="${cur === k ? "on" : ""}">${icon(ic)}<span>${t}</span></a>`).join("")}</div>
   <div class="adm-body">${body}</div>`, "", { noNav: true, admin: true });
 
 const needAdmin = () => { if (!S.user?.isAdmin) { location.hash = "#/"; return false; } return true; };
@@ -994,7 +996,7 @@ async function boot() {
       if (S.profile?.favs?.length) { S.favs = [...new Set([...S.favs, ...S.profile.favs])]; ls.set("rd_favs", S.favs); }
     } else S.profile = null;
     if (u?.isAdmin) S.products = await db.listProducts().catch(() => S.products);
-    if (u && !u.isAdmin) await K.loadMember().catch(() => null); else S.member = null;
+    if (u && !u.isAdmin) { await K.loadMember().catch(() => null); await K.loadStaff().catch(() => null); } else { S.member = null; S.staff = null; S.staffTabs = []; }
     $("#app").innerHTML = ""; route(); K.refreshBadges().catch(() => {});
     if (first) { first = false; $("#splash")?.classList.add("hide"); setTimeout(() => $("#splash")?.remove(), 800); }
   });
