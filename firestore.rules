@@ -99,8 +99,9 @@ service cloud.firestore {
     // ملف العضو: خاص بالإدارة وصاحبه فقط، ولا يراه الزوار
     match /members/{uid} {
       allow read: if isAdmin() || staffHas('members') || staffHas('reports') || staffHas('contacts') || (signed() && request.auth.uid == uid);
-      allow create: if google() && request.auth.uid == uid
-                    && request.resource.data.status == 'active' && request.resource.data.verified == false;
+      allow create: if isAdmin()
+                    || (google() && request.auth.uid == uid
+                        && request.resource.data.status == 'active' && request.resource.data.verified == false);
       allow update: if isAdmin() || (staffHas('members') && onlyKeys(['verified', 'status']))
                     || (signed() && request.auth.uid == uid
                         && request.resource.data.status == resource.data.status
@@ -133,7 +134,7 @@ service cloud.firestore {
     // عروض البيع وطلبات الشراء
     match /listings/{id} {
       allow read: if resource.data.status == 'active' || isAdmin() || staffHas('listings') || staffHas('reports') || (signed() && resource.data.uid == request.auth.uid);
-      allow create: if google() && request.resource.data.uid == request.auth.uid
+      allow create: if isAdmin() || google() && request.resource.data.uid == request.auth.uid
                     && request.resource.data.status == 'active'
                     && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.status == 'active';
       allow update: if isAdmin() || (staffHas('listings') && onlyKeys(['status']))

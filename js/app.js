@@ -1,9 +1,9 @@
-import { initDB, db, DEMO, DEVICE_ID } from "./db.js?v=6";
-import { STORE, ADMINS, GUEST_MODE } from "./config.js?v=6";
-import { CATEGORIES, GOVERNORATES, ORDER_STATUSES, CANCELLED } from "./data.js?v=6";
-import { icon, logo, productArt, desertScene } from "./art.js?v=6";
-import { t, setLang, isEN } from "./i18n.js?v=6";
-import { installB2B } from "./b2b.js?v=6";
+import { initDB, db, DEMO, DEVICE_ID } from "./db.js?v=7";
+import { STORE, ADMINS, GUEST_MODE } from "./config.js?v=7";
+import { CATEGORIES, GOVERNORATES, ORDER_STATUSES, CANCELLED } from "./data.js?v=7";
+import { icon, logo, productArt, desertScene } from "./art.js?v=7";
+import { t, setLang, isEN } from "./i18n.js?v=7";
+import { installB2B } from "./b2b.js?v=7";
 
 // ================= أدوات عامة =================
 const $ = (s, r = document) => r.querySelector(s);
@@ -142,7 +142,7 @@ function shell() {
     <a href="#/" class="brand">${logo(46)}<span><b class="arw">رافـديت</b><small class="lat">RAFDATE</small></span></a>
     <button class="iconbtn langbtn" data-act="lang" aria-label="Language">${isEN() ? "ع" : "EN"}</button>
     <a href="#/notifs" class="iconbtn" aria-label="${t("الإشعارات")}">${icon("bell")}<span class="cart-badge msg-badge" hidden></span></a>
-    <a href="#/cart" class="iconbtn cart-btn" aria-label="السلة">${icon("cart")}<span class="cart-badge" hidden></span></a>
+    ${K.shopOn?.() ? `<a href="#/cart" class="iconbtn cart-btn" aria-label="السلة">${icon("cart")}<span class="cart-badge" hidden></span></a>` : ""}
   </header>
   ${DEMO ? `<div class="demo-bar">${icon("info")} وضع تجريبي: البيانات محفوظة في هذا الجهاز فقط حتى ربط Firebase</div>` : ""}
   <main id="view"></main>
@@ -576,9 +576,9 @@ R.account = () => {
     <div class="qact in"><a href="#/member/${esc(S.user.uid)}" class="btn small ghost">${icon("user")}<span>${t("عضويتي التجارية")}</span></a><a href="#/me/listings" class="btn small ghost">${icon("tag")}<span>${t("عروضي وطلباتي")}</span></a><a href="#/inbox" class="btn small ghost">${icon("chat")}<span>${t("الرسائل")}</span></a></div>`
     : `<a href="#/join" class="joinbar">${icon("users")}<span>${t("سجّل منشأتك")}</span>${icon("next")}</a>`}</div>
   <div class="tiles">
-    <a href="#/orders" class="tile">${icon("bag")}<b>طلباتي</b></a>
+    ${K.shopOn?.() ? `<a href="#/orders" class="tile">${icon("bag")}<b>طلباتي</b></a>
     <a href="#/favs" class="tile">${icon("heart")}<b>المفضلة</b></a>
-    <a href="#/seller" class="tile">${icon("store")}<b>${p.sellerStatus === "approved" ? "متجري" : "بِع معنا"}</b></a>
+    <a href="#/seller" class="tile">${icon("store")}<b>${p.sellerStatus === "approved" ? "متجري" : "بِع معنا"}</b></a>` : `<a href="#/post?k=offer" class="tile">${icon("tag")}<b>اعرض بضاعتك</b></a><a href="#/market" class="tile">${icon("grid")}<b>السوق</b></a>`}
     <a target="_blank" rel="noopener" href="https://wa.me/${S.settings.whatsapp || STORE.whatsapp}" class="tile">${icon("whatsapp")}<b>الدعم</b></a>
   </div>
   <div class="card list">
@@ -711,7 +711,7 @@ R["seller/new"] = async params => {
 };
 
 // ================= لوحة الإدارة =================
-const ADM_TABS = [["", "chart", "الرئيسية"], ["requests", "phone", "طلبات الزوار"], ["members", "users", "الأعضاء"], ["listings", "tag", "العروض والطلبات"], ["threads", "chat", "المراسلات"], ["reports", "chart", "التقارير"], ["agent", "bot", "الوكيل"], ["staff", "shield", "الموظفون"], ["orders", "bag", "طلبات المتجر"], ["products", "box", "المنتجات"], ["sellers", "store", "البائعون"], ["users", "users", "الزبائن"], ["coupons", "tag", "الكوبونات"], ["settings", "settings", "الإعدادات"], ["devices", "shield", "الأجهزة"]];
+const ADM_TABS = [["", "chart", "الرئيسية"], ["requests", "phone", "طلبات الزوار والصفقات"], ["newseller", "plus", "نشر نيابةً عن بائع"], ["members", "users", "الأعضاء"], ["listings", "tag", "العروض والطلبات"], ["threads", "chat", "المراسلات"], ["reports", "chart", "التقارير"], ["agent", "bot", "الوكيل"], ["staff", "shield", "الموظفون"], ["orders", "bag", "طلبات المتجر"], ["products", "box", "المنتجات"], ["sellers", "store", "البائعون"], ["users", "users", "الزبائن"], ["coupons", "tag", "الكوبونات"], ["settings", "settings", "الإعدادات"], ["devices", "shield", "الأجهزة"]];
 const admShell = (cur, body) => setView(`
   <div class="adm-head"><div class="row gap">${logo(40)}<div><b>${S.user.isAdmin ? "لوحة إدارة رافديت" : "لوحة الموظف — رافديت"}</b><small>${esc(S.user.isAdmin ? S.user.name : (S.staff?.name || ""))}</small></div></div>${S.user.isAdmin ? `<button class="iconbtn" data-act="logout" aria-label="خروج">${icon("logout")}</button>` : `<a class="iconbtn" href="#/" aria-label="المنصة">${icon("home")}</a>`}</div>
   <div class="adm-tabs">${(S.user.isAdmin ? ADM_TABS : ADM_TABS.filter(([k]) => (S.staffTabs || []).includes(k))).map(([k, ic, t]) => `<a href="#/admin${k ? "/" + k : ""}" class="${cur === k ? "on" : ""}">${icon(ic)}<span>${t}</span></a>`).join("")}</div>
@@ -983,7 +983,7 @@ async function boot() {
   applyPrefs();
   try { await initDB(); } catch (e) { console.error(e); $("#app").innerHTML = `<div class="empty"><h2>تعذّر الاتصال</h2><p>تحقق من الإنترنت ثم أعد المحاولة.</p><button class="btn big primary" onclick="location.reload()">إعادة المحاولة</button></div>`; return; }
   [S.settings, S.products] = await Promise.all([db.getSettings().catch(() => null), db.listProducts().catch(() => [])]);
-  S.settings ||= (await import("./data.js?v=6")).DEFAULT_SETTINGS;
+  S.settings ||= (await import("./data.js?v=7")).DEFAULT_SETTINGS;
   let first = true;
   db.onAuth(async u => {
     if (!u && GUEST_MODE) {
@@ -1004,7 +1004,7 @@ async function boot() {
 const K = { R, ACT, S, $, $$, esc, ar, setView, sheet, closeSheet, toast, ask, back, empty, compressImage, vibrate, fmtDate, confetti, phoneError, normPhone, productArt, STORE, admShell };
 ACT.lang = () => switchLang(isEN() ? "ar" : "en");
 installB2B(K);
-setInterval(() => S.user && document.visibilityState === "visible" && K.refreshBadges().catch(() => {}), 45000);
+setInterval(() => S.user && (document.visibilityState === "visible" || S.user.isAdmin || S.staffTabs?.includes("requests")) && K.refreshBadges().catch(() => {}), 45000);
 window.addEventListener("hashchange", () => S.user !== undefined && route());
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.installEvt = e; });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});

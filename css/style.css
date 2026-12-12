@@ -746,3 +746,9 @@ body:not(.no-nav) .composer { bottom: calc(var(--nav-h) + env(safe-area-inset-bo
 .reqcard { display: flex; flex-direction: column; gap: .45rem; }
 .reqcard .btn.wide { margin-top: .3rem; }
 @media (max-width: 380px) { .stats.four small { font-size: .66rem; } .ynrow { flex-direction: column; align-items: stretch; } .ynrow .seg { width: 100%; } }
+.okcircle { display: inline-grid; place-items: center; width: 70px; height: 70px; border-radius: 50%; background: var(--palm); color: #fff; margin: .5rem auto; }
+.okcircle .ic { width: 38px; height: 38px; }
+.center { text-align: center; } .center .btn { margin-top: .5rem; }
+.dealbox { background: var(--sand); border-radius: 16px; padding: .7rem; display: flex; flex-direction: column; gap: .4rem; }
+.dealbox .chips { margin: 0; flex-wrap: wrap; } .dealbox .fld { margin-bottom: .2rem; }
+.lcard.bare .lmeta { margin-top: .2rem; }

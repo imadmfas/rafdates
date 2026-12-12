@@ -1,8 +1,8 @@
 // ================= منصة رافديت التجارية: الأعضاء، العروض والطلبات، الوكيل، المراسلات =================
-import { db } from "./db.js?v=6";
-import { t, tn, isEN, lang } from "./i18n.js?v=6";
-import { icon } from "./art.js?v=6";
-import { GOVERNORATES } from "./data.js?v=6";
+import { db } from "./db.js?v=7";
+import { t, tn, isEN, lang } from "./i18n.js?v=7";
+import { icon } from "./art.js?v=7";
+import { GOVERNORATES } from "./data.js?v=7";
 
 // ---------- القوائم الثابتة ----------
 export const TYPES = {
@@ -106,6 +106,11 @@ export function installB2B(K) {
   // بيانات البائعين خاصة بالإدارة وحدها: الزائر يرى اسم المادة وصورتها فقط
   const full = () => !!S.user?.isAdmin || can("members") || can("listings");
   const isGoogle = () => !!me() && !S.user?.isGuest && !S.user?.isAdmin;
+  // تفاصيل البضاعة (الكمية والسعر والمحافظة) للزائر، ويمكن إيقافها من لوحة الإدارة. هوية البائع لا تظهر أبدًا
+  const showInfo = () => settings().showDetails !== false;
+  const shopOn = () => settings().shopEnabled === true || !!S.user?.isAdmin;
+  K.shopOn = shopOn;
+  const adminWA = () => { const w = String(settings().whatsapp || "").replace(/\D/g, ""); return w && w !== "9647700000000" ? w : ""; };
   const itemName = l => `${cName(l.category)}${l.variety ? " — " + vName(l.variety) : ""}`;
 
   // ---------- تحميل بيانات المنصة ----------
@@ -131,7 +136,8 @@ export function installB2B(K) {
   function listingCard(l, i = 0) {
     const kind = l.kind === "offer";
     if (!full() && l.uid !== me()) return `<a href="#/l/${esc(l.id)}" class="lcard card bare ${kind ? "offer" : "request"}" style="--i:${i}">
-      <div class="limg">${listingImg(l)}</div><div class="lbody"><h3>${esc(itemName(l))}</h3></div></a>`;
+      <div class="limg">${listingImg(l)}</div><div class="lbody"><h3>${esc(itemName(l))}</h3>
+      ${showInfo() ? `<div class="lmeta"><b>${num(l.qty)} ${t(l.unit || "طن")}</b><span>${priceTxt(l)}</span></div>${l.gov ? `<div class="lmeta2">${icon("map")}<span>${esc(l.gov)}</span></div>` : ""}` : ""}</div></a>`;
     return `<a href="#/l/${esc(l.id)}" class="lcard card ${kind ? "offer" : "request"}" style="--i:${i}">
       <span class="lkind">${icon(kind ? "tag" : "search")}${kind ? t("عرض") : t("طلب")}</span>
       <div class="limg">${listingImg(l)}</div>
@@ -181,7 +187,7 @@ export function installB2B(K) {
     const sections = [
       ["#/market", "grid", "سوق التمور", "#0D8BE8"], ["#/market?k=offer", "tag", "عروض البيع", "#3E7D1A"], ["#/market?k=request", "search", "طلبات الشراء والتوريد", "#082E57"],
       ["#/members/producers", "leaf", "المنتجون والبساتين", "#3E7D1A"], ["#/members/traders", "store", "التجار والشركات التجارية", "#0D8BE8"], ["#/members/factories", "factory", "المصانع والصناعات التحويلية", "#7A2E13"],
-      ["#/shop", "box", "منتجات التمور ومشتقاتها", "#B84A1F"], ["#/trade", "globe", "الاستيراد والتصدير", "#082E57"], ["#/map", "map", "الخارطة الجغرافية لمناطق الإنتاج", "#2f6b14"],
+      ...(shopOn() ? [["#/shop", "box", "منتجات التمور ومشتقاتها", "#B84A1F"]] : []), ["#/trade", "globe", "الاستيراد والتصدير", "#082E57"], ["#/map", "map", "الخارطة الجغرافية لمناطق الإنتاج", "#2f6b14"],
       ["#/prices", "chart", "مؤشرات السوق والأسعار", "#0a6fc0"], ["#/agent", "bot", "وكيل رافديت للذكاء الاصطناعي", "#7A2E13"], ["#/notifs", "bell", "الإشعارات والمتابعات", "#B84A1F"],
       ["#/account", "user", "الحسابات الشخصية والتجارية", "#082E57"], ["#/about", "info", isEN() ? "About Rafdate" : "عن رافديت", "#3E7D1A"]
     ].filter(([h]) => full() || !/^#\/(members|map)/.test(h));
@@ -229,10 +235,11 @@ export function installB2B(K) {
     const k0 = params.get("k") || "offer", scope0 = params.get("scope") || "";
     setView(`${back(t("سوق التمور"))}
       <div class="tabs2"><a href="#/market?k=offer" class="${k0 === "offer" ? "on" : ""}">${icon("tag")}${t("عروض البيع")}</a><a href="#/market?k=request" class="${k0 === "request" ? "on" : ""}">${icon("search")}${t("طلبات الشراء")}</a></div>
-      <div class="sbox"><div class="sinput">${icon("search")}<input id="mq" type="search" placeholder="${full() ? t("ابحث بالصنف أو المحافظة") : (isEN() ? "Search by variety" : "ابحث بالصنف")}">${micBtn("mq")}</div>
+      <div class="sbox"><div class="sinput">${icon("search")}<input id="mq" type="search" placeholder="${full() || showInfo() ? t("ابحث بالصنف أو المحافظة") : (isEN() ? "Search by variety" : "ابحث بالصنف")}">${micBtn("mq")}</div>
       <div class="frow"><select id="mc" class="sel"><option value="">${t("الفئة")}: ${t("الكل")}</option>${opt(CATS.map(c => [c.id, tn(c)]), "", x => x[1])}</select>
       <select id="mv" class="sel"><option value="">${t("كل الأصناف")}</option>${opt(VARIETIES.map(v => [v.ar, tn(v)]), "", x => x[1])}</select>
-      ${full() ? `<select id="mg" class="sel"><option value="">${t("كل المحافظات")}</option>${opt(GOVERNORATES, "")}</select>
+      ${full() || showInfo() ? `<select id="mg" class="sel"><option value="">${t("كل المحافظات")}</option>${opt(GOVERNORATES, "")}</select>` : ""}
+      ${full() ? `
       <select id="ms" class="sel"><option value="">${t("النطاق")}: ${t("الكل")}</option>${opt(SCOPES.map(s => [s[0], t(s[1])]), scope0, x => x[1])}</select>` : ""}</div></div>
       <div class="pad"><a href="#/post?k=${k0}" class="btn primary wide">${icon("plus")}<span>${k0 === "offer" ? t("انشر عرض بيع") : t("انشر طلب شراء")}</span></a></div>
       <p class="muted pad" id="mcount"></p><div class="lgrid pad" id="mres"><div class="skel"></div></div>`, "market");
@@ -240,7 +247,7 @@ export function installB2B(K) {
     const run = () => {
       const q = norm($("#mq").value), c = $("#mc").value, v = $("#mv").value, g = $("#mg")?.value || "", s = $("#ms")?.value || (full() ? "" : scope0);
       const l = all.filter(x => (!c || x.category === c) && (!v || x.variety === v) && (!g || x.gov === g) && (!s || x.scope === s)
-        && (!q || norm(full() ? [x.variety, vName(x.variety), cName(x.category), x.gov, x.country, x.specs, x.notes].join(" ") : [x.variety, vName(x.variety), cName(x.category)].join(" ")).includes(q)));
+        && (!q || norm(full() ? [x.variety, vName(x.variety), cName(x.category), x.gov, x.country, x.specs, x.notes].join(" ") : [x.variety, vName(x.variety), cName(x.category), showInfo() ? x.gov : ""].join(" ")).includes(q)));
       $("#mcount").textContent = `${num(l.length)} ${k0 === "offer" ? t("عروض") : t("طلبات")}`;
       $("#mres").innerHTML = l.map(listingCard).join("") || empty("barhi", k0 === "offer" ? t("لا توجد عروض بعد") : t("لا توجد طلبات بعد"), t("كن أول من ينشر"));
     };
@@ -267,7 +274,8 @@ export function installB2B(K) {
     if (!mine && !full()) {
       const who = kind ? (isEN() ? "seller" : "البائع") : (isEN() ? "buyer" : "صاحب الطلب");
       return setView(`${back(kind ? t("عرض بيع") : t("طلب شراء"), "#/market?k=" + l.kind)}
-        <div class="ldetail card bare ${kind ? "offer" : "request"}"><div class="ld-img">${listingImg(l)}</div><h1>${esc(itemName(l))}</h1></div>
+        <div class="ldetail card bare ${kind ? "offer" : "request"}"><div class="ld-img">${listingImg(l)}</div><h1>${esc(itemName(l))}</h1>
+        ${showInfo() ? (() => { const row = (k, v) => v ? `<div class="kv"><span>${k}</span><b>${v}</b></div>` : ""; return `<div class="kvs">${row(t("الكمية"), `${num(l.qty)} ${t(l.unit || "طن")}`)}${row(t("السعر"), priceTxt(l))}${row(t("المحافظة"), esc(l.gov || ""))}${row(t("موعد التوفر / التسليم"), esc(l.when))}${row(t("التعبئة"), esc(l.packaging))}${row(t("المواصفات"), esc(l.specs))}</div>${l.notes ? `<p class="desc">${esc(l.notes)}</p>` : ""}`; })() : ""}</div>
         <div class="pad col gap">
           <button class="btn big primary" data-act="askSeller" data-w="phone" data-id="${esc(l.id)}">${icon("phone")}<span>${isEN() ? `Request the ${who}'s number` : `اطلب رقم ${who}`}</span></button>
           <button class="btn big blue" data-act="askSeller" data-w="address" data-id="${esc(l.id)}">${icon("map")}<span>${isEN() ? `Request the ${who}'s address` : `اطلب عنوان ${who}`}</span></button>
@@ -366,6 +374,7 @@ export function installB2B(K) {
         specs: maskContacts($("#psp").value.trim()), packaging: $("#ppk").value.trim(), audience: getChecks("aud"), notes: maskContacts($("#pn").value.trim()), image,
         uid: me(), ownerName: "", ownerType: "", status: l.status || "active", updatedAt: Date.now()
       };
+      if (kind === "offer" && !image) { toast(isEN() ? "Add a real photo of your goods" : "أضف صورة حقيقية للبضاعة، فهي نصف قرار الشراء", "err"); return $("#pimg").parentNode.scrollIntoView({ block: "center" }); }
       if (image.length > 900000) return toast(isEN() ? "Image too large" : "الصورة كبيرة جدًا", "err");
       const b = $("#psave"); b.disabled = true;
       try {
@@ -428,13 +437,25 @@ export function installB2B(K) {
     $("#ars", w).onclick = async () => {
       const name = $("#arn", w).value.trim(); if (name.length < 2) return toast(en ? "Enter your name" : "اكتب اسمك", "err");
       const e = phoneError($("#arp", w).value); if (e) { $("#are", w).textContent = e; return; }
+      const day = new Date().toISOString().slice(0, 10); let lim = {}; try { lim = JSON.parse(localStorage.getItem("rd_reqs") || "{}"); } catch {}
+      if (lim.day !== day) lim = { day, n: 0, keys: [] };
+      const key = l.id + ":" + w0;
+      if (lim.keys.includes(key)) return toast(en ? "You already sent this request today" : "أرسلت هذا الطلب اليوم، وستتواصل معك الإدارة", "err");
+      if (lim.n >= 6) return toast(en ? "Daily limit reached. Try tomorrow or contact support." : "بلغت الحد اليومي للطلبات، حاول غدًا أو راسل الدعم", "err");
       const b = $("#ars", w); b.disabled = true;
       try {
         await db.cAdd("contactRequests", { listingId: l.id, item: itemName(l), kind: l.kind, sellerUid: l.uid, what: w0, name: name.slice(0, 80), phone: normPhone($("#arp", w).value),
           note: $("#arx", w).value.trim().slice(0, 300), uid: me(), at: Date.now(), status: "new" });
-        db.cInc("stats", "public", { purchases: 1 }).catch(() => {});
-        closeSheet(); vibrate(20);
-        toast(en ? "Request sent. Rafdate's team will contact you soon." : "وصل طلبك إلى إدارة رافديت، وسنتواصل معك قريبًا", "ok");
+        lim.n++; lim.keys.push(key); localStorage.setItem("rd_reqs", JSON.stringify(lim));
+        if (l.uid && !String(l.uid).startsWith("adm_")) db.cAdd("notifs", { to: l.uid, from: me(), at: Date.now(), read: false, link: "#/l/" + l.id, icon: "bell",
+          text: `مشترٍ مهتم بعرضك: ${itemName(l)}. ستتواصل معك إدارة رافديت قريبًا.` }).catch(() => {});
+        vibrate(20);
+        const wa = adminWA(), msg = `طلب جديد في رافديت: ${w0 === "address" ? "عنوان" : "رقم"} البائع لـ ${itemName(l)}\nالاسم: ${name}\nالموبايل: ${normPhone($("#arp", w).value)}`;
+        closeSheet();
+        const w2 = sheet(`<div class="center"><span class="okcircle">${icon("check")}</span><h3 class="sheet-title">${en ? "Request received" : "وصل طلبك"}</h3>
+          <p>${en ? "Rafdate's team will contact you soon." : "سيتواصل معك فريق رافديت قريبًا."}</p>
+          ${wa ? `<a class="btn big primary wide" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">${icon("whatsapp")}<span>${en ? "Speed it up on WhatsApp" : "عجّل الرد عبر واتساب"}</span></a>` : ""}
+          <button class="btn ghost wide" data-act="closeSheet">${en ? "Close" : "إغلاق"}</button></div>`);
       } catch (err) { console.error(err); toast(en ? "Could not send, try again" : "تعذّر الإرسال، حاول مرة أخرى", "err"); b.disabled = false; }
     };
   };
@@ -1044,10 +1065,12 @@ export function installB2B(K) {
     const pr = ms.filter(m => m.status === "active" && TYPES[m.type]?.group === "producers"), vars = {};
     pr.forEach(m => (m.varieties || []).forEach(v => (vars[v] = (vars[v] || 0) + 1)));
     ls.filter(l => l.ownerName || l.ownerType).forEach(l => db.cPatch("listings", l.id, { ownerName: "", ownerType: "" }).catch(() => {}));
-    db.cSet("stats", "public", { orchards: pr.length, palms: pr.reduce((a, m) => a + (+m.palms || 0), 0), vars, purchases: rq.length, updatedAt: Date.now() }, false).catch(e => console.warn("stats", e));
+    db.cSet("stats", "public", { orchards: pr.length, palms: pr.reduce((a, m) => a + (+m.palms || 0), 0), vars, purchases: rq.filter(r => r.status === "done").length, updatedAt: Date.now() }, false).catch(e => console.warn("stats", e));
     const box = document.createElement("div");
     box.innerHTML = `<div class="card platform-k"><h3>${icon("globe")} المنصة التجارية</h3><div class="kpis in">
-      <a href="#/admin/requests" class="kpi warn">${icon("phone")}<b>${ar(rq.filter(r => r.status === "new").length)}</b><small>طلب زائر جديد (رقم أو عنوان بائع)</small></a>
+      <a href="#/admin/requests" class="kpi warn">${icon("phone")}<b>${ar(rq.filter(r => (r.status || "new") === "new").length)}</b><small>طلب زائر جديد (رقم أو عنوان بائع)</small></a>
+      <a href="#/admin/requests?s=done" class="kpi">${icon("bag")}<b>${ar(rq.filter(r => r.status === "done").length)}</b><small>صفقة تمّ فيها البيع</small></a>
+      <a href="#/admin/newseller" class="kpi">${icon("plus")}<b>+</b><small>نشر عرض نيابةً عن بائع</small></a>
       <a href="#/admin/members" class="kpi">${icon("users")}<b>${ar(ms.length)}</b><small>عضو مسجّل (${ar(ms.filter(m => !m.verified).length)} بانتظار التوثيق)</small></a>
       <a href="#/admin/listings" class="kpi">${icon("tag")}<b>${ar(ls.filter(l => l.kind === "offer" && l.status === "active").length)}</b><small>عرض بيع نشط</small></a>
       <a href="#/admin/listings" class="kpi">${icon("search")}<b>${ar(ls.filter(l => l.kind === "request" && l.status === "active").length)}</b><small>طلب شراء نشط</small></a>
@@ -1095,29 +1118,51 @@ export function installB2B(K) {
   ACT.toggleListing = async el => { await db.cPatch("listings", el.dataset.id, { status: el.dataset.s }); toast("تم التحديث"); R["admin/listings"](); };
   ACT.adminDelListing = async el => { if (await ask("حذف هذا المنشور نهائيًّا؟", "حذف")) { await db.cDel("listings", el.dataset.id); R["admin/listings"](); } };
 
-  // ================= طلبات الزوار: رقم البائع أو عنوانه =================
+  // ================= طلبات الزوار ومسار الصفقة =================
+  const DEAL = [["new", "جديد", "st-new"], ["contacted", "تم التواصل", "st-confirmed"], ["agreed", "اتفاق مبدئي", "st-shipped"], ["done", "تمّ البيع", "st-delivered"], ["lost", "لم يتم", "st-cancelled"]];
+  const dealOf = k => DEAL.find(d => d[0] === k) || DEAL[0];
+  async function syncPurchases() {
+    const rq = await db.cFind("contactRequests").catch(() => null); if (!rq) return;
+    await db.cSet("stats", "public", { purchases: rq.filter(r => r.status === "done").length, updatedAt: Date.now() }, true).catch(() => {});
+  }
   R["admin/requests"] = async params => {
     if (!(S.user?.isAdmin || can("contacts"))) return (location.hash = "#/");
     K.admShell("requests", `<div class="skel"></div>`);
-    const f = params?.get?.("s") || "new";
+    const f = params?.get?.("s") || "open";
     const [rq, pv, ms] = await Promise.all([db.cFind("contactRequests").catch(() => []), db.cFind("private").catch(() => []), db.cFind("members").catch(() => [])]);
     const P = Object.fromEntries(pv.map(p => [p.id, p])), M = Object.fromEntries(ms.map(m => [m.id, m]));
     const wa = ph => "964" + String(ph || "").replace(/\D/g, "").replace(/^0/, "");
-    const l = rq.filter(r => f === "all" || r.status === f).sort((a, b) => b.at - a.at);
-    K.admShell("requests", `<p class="hint mx">${icon("shield")} يطلب الزوار رقم البائع أو عنوانه، فتظهر لك هنا بيانات الطرفين لتتواصل معهما. لا يرى الزائر أي بيانات عن البائع.</p>
-      <div class="chips">${[["new", "جديدة"], ["done", "تمت المتابعة"], ["all", "الكل"]].map(([k, n]) => `<a href="#/admin/requests?s=${k}" class="chip ${f === k ? "on" : ""}">${n} <small>${ar(k === "all" ? rq.length : rq.filter(r => r.status === k).length)}</small></a>`).join("")}</div>
-      ${l.map(r => { const p = P[r.sellerUid] || {}, m = M[r.sellerUid] || {}; return `<div class="card reqcard">
-        <div class="row between"><b>${r.what === "address" ? "طلب عنوان" : "طلب رقم"}: ${esc(r.item || "")}</b><a class="iconbtn" href="#/l/${esc(r.listingId)}">${icon("info")}</a></div>
-        <small class="muted">${fmtDate(r.at)}</small>
-        <div class="kv"><span>الزائر</span><b>${esc(r.name)} — <span dir="ltr">${esc(r.phone)}</span></b></div>
+    const open = r => ["new", "contacted", "agreed"].includes(r.status || "new");
+    const l = rq.filter(r => f === "all" || (f === "open" ? open(r) : r.status === f)).sort((a, b) => b.at - a.at);
+    const done = rq.filter(r => r.status === "done"), sum = k => done.reduce((a, r) => a + (+r.deal?.[k] || 0), 0);
+    const cnt = k => rq.filter(r => (r.status || "new") === k).length;
+    K.admShell("requests", `<p class="hint mx">${icon("shield")} يطلب الزائر رقم البائع أو عنوانه، فتظهر لك بيانات الطرفين لتتواصل معهما وتتابع الصفقة حتى البيع. لا يرى الزائر أي بيانات عن البائع.</p>
+      ${"Notification" in window && Notification.permission !== "granted" ? `<button class="btn big ghost wide" data-act="enableNotif">${icon("bell")}<span>فعّل التنبيه الفوري بالطلبات الجديدة على هذا الجهاز</span></button>` : ""}
+      <div class="kpis"><div class="kpi">${icon("bag")}<b>${ar(done.length)}</b><small>صفقة تمّ فيها البيع</small></div><div class="kpi">${icon("box")}<b>${ar(+sum("tons").toFixed(2))}</b><small>طن مُباع</small></div>
+        <div class="kpi">${icon("tag")}<b>${ar(sum("value"))}</b><small>قيمة المبيعات (د.ع)</small></div><div class="kpi warn">${icon("chart")}<b>${ar(sum("commission"))}</b><small>عمولة رافديت (د.ع)</small></div></div>
+      <div class="chips">${[["open", "مفتوحة", rq.filter(open).length], ...DEAL.map(([k, n]) => [k, n, cnt(k)]), ["all", "الكل", rq.length]].map(([k, n, c]) => `<a href="#/admin/requests?s=${k}" class="chip ${f === k ? "on" : ""}">${n} <small>${ar(c)}</small></a>`).join("")}</div>
+      ${l.map(r => { const p = P[r.sellerUid] || {}, m = M[r.sellerUid] || {}, d = dealOf(r.status), dl = r.deal || {}; return `<div class="card reqcard" data-id="${esc(r.id)}">
+        <div class="row between"><b>${r.what === "address" ? "طلب عنوان" : "طلب رقم"}: ${esc(r.item || "")}</b><span class="pill ${d[2]}">${d[1]}</span></div>
+        <small class="muted">${fmtDate(r.at)} • <a href="#/l/${esc(r.listingId)}">العرض</a></small>
+        <div class="kv"><span>المشتري</span><b>${esc(r.name)} — <span dir="ltr">${esc(r.phone)}</span></b></div>
         ${r.note ? `<p class="desc">${esc(r.note)}</p>` : ""}
-        <div class="row gap wrap"><a class="btn small ghost" href="tel:${esc(r.phone)}">${icon("phone")}<span>اتصال بالزائر</span></a><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/${wa(r.phone)}">${icon("whatsapp")}<span>واتساب الزائر</span></a></div>
+        <div class="row gap wrap"><a class="btn small ghost" href="tel:${esc(r.phone)}">${icon("phone")}<span>اتصال بالمشتري</span></a><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/${wa(r.phone)}">${icon("whatsapp")}<span>واتساب المشتري</span></a></div>
         <div class="kv"><span>البائع</span><b>${esc(p.contactName || m.name || "—")}${p.phone ? ` — <span dir="ltr">${esc(p.phone)}</span>` : ""}</b></div>
         <div class="kv"><span>العنوان</span><b>${esc(p.address || [m.gov, m.district, m.nahiya].filter(Boolean).join(" / ") || "—")}</b></div>
         <div class="row gap wrap">${p.phone ? `<a class="btn small ghost" href="tel:${esc(p.phone)}">${icon("phone")}<span>اتصال بالبائع</span></a><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/${wa(p.phone)}">${icon("whatsapp")}<span>واتساب البائع</span></a>` : ""}${p.lat ? `<a class="btn small ghost" target="_blank" rel="noopener" href="https://maps.google.com/?q=${p.lat},${p.lng}">${icon("map")}<span>موقع البستان</span></a>` : ""}<a class="btn small ghost" href="#/member/${esc(r.sellerUid)}">${icon("user")}<span>ملف البائع</span></a></div>
-        <button class="btn ${r.status === "done" ? "ghost" : "primary"} wide" data-act="reqDone" data-id="${esc(r.id)}" data-s="${r.status === "done" ? "new" : "done"}">${icon("check")}<span>${r.status === "done" ? "إرجاعه إلى الجديدة" : "تمت المتابعة"}</span></button></div>`; }).join("") || `<p class="muted pad">لا توجد طلبات هنا.</p>`}`);
+        <div class="dealbox"><b>مرحلة الصفقة</b><div class="chips">${DEAL.map(([k, n]) => `<button class="chip ${(r.status || "new") === k ? "on" : ""}" data-act="dealStage" data-id="${esc(r.id)}" data-s="${k}">${n}</button>`).join("")}</div>
+          <div class="row gap"><label class="fld"><span>الكمية المباعة (طن)</span><input class="dq" type="number" inputmode="decimal" min="0" value="${esc(dl.tons || "")}"></label><label class="fld"><span>قيمة الصفقة (د.ع)</span><input class="dv" type="number" inputmode="numeric" min="0" value="${esc(dl.value || "")}"></label></div>
+          <div class="row gap"><label class="fld"><span>عمولة رافديت (د.ع)</span><input class="dc" type="number" inputmode="numeric" min="0" value="${esc(dl.commission || "")}"></label><label class="fld"><span>ملاحظة الإدارة</span><input class="dn" value="${esc(dl.note || "")}"></label></div>
+          <button class="btn small primary" data-act="dealSave" data-id="${esc(r.id)}">${icon("check")}<span>حفظ تفاصيل الصفقة</span></button></div></div>`; }).join("") || `<p class="muted pad">لا توجد طلبات هنا.</p>`}`);
   };
-  ACT.reqDone = async el => { await db.cPatch("contactRequests", el.dataset.id, { status: el.dataset.s, doneAt: Date.now(), doneBy: me() }); toast("تم التحديث"); R["admin/requests"](new URLSearchParams(location.hash.split("?")[1] || "")); };
+  const reqReload = () => R["admin/requests"](new URLSearchParams(location.hash.split("?")[1] || ""));
+  ACT.dealStage = async el => {
+    const patch = { status: el.dataset.s, [`at_${el.dataset.s}`]: Date.now(), by: me() };
+    if (el.dataset.s === "done") { const c = el.closest(".reqcard"); if (!(+$(".dq", c).value)) { toast("اكتب الكمية المباعة وقيمة الصفقة ثم اضغط «تمّ البيع»", "err"); return $(".dq", c).focus(); } patch.deal = dealFrom(c); }
+    await db.cPatch("contactRequests", el.dataset.id, patch); await syncPurchases(); toast("تم التحديث: " + dealOf(el.dataset.s)[1]); reqReload();
+  };
+  const dealFrom = c => ({ tons: +$(".dq", c).value || 0, value: +$(".dv", c).value || 0, commission: +$(".dc", c).value || 0, note: $(".dn", c).value.trim().slice(0, 200) });
+  ACT.dealSave = async el => { await db.cPatch("contactRequests", el.dataset.id, { deal: dealFrom(el.closest(".reqcard")) }); toast("حُفظت تفاصيل الصفقة"); reqReload(); };
 
   R["admin/threads"] = async () => {
     if (!can("threads")) return (location.hash = "#/");
@@ -1145,7 +1190,11 @@ export function installB2B(K) {
   R["admin/agent"] = async () => {
     if (!S.user?.isAdmin) return (location.hash = "#/");
     const s = await db.getSettings();
-    K.admShell("agent", `<div class="card form"><h3>${icon("bot")} صلاحيات وكيل رافديت</h3>
+    K.admShell("agent", `<div class="card form"><h3>${icon("settings")} إعدادات العرض للزوار</h3>
+      <label class="switch"><span>إظهار الكمية والسعر والمحافظة للزوار (هوية البائع ورقمه وعنوانه تبقى مخفية دائمًا)</span><input type="checkbox" id="gdet" ${s.showDetails !== false ? "checked" : ""}><i></i></label>
+      <label class="switch"><span>إظهار متجر التجزئة (السلة والمنتجات) للزوار</span><input type="checkbox" id="gshop" ${s.shopEnabled === true ? "checked" : ""}><i></i></label>
+      <p class="hint">${icon("info")} أبقِ المتجر مخفيًّا حتى تضع فيه منتجات حقيقية بصور وأسعار حقيقية. رقم واتساب الإدارة الذي تصل عليه تنبيهات الطلبات يُضبط من تبويب «الإعدادات».</p></div>
+      <div class="card form"><h3>${icon("bot")} صلاحيات وكيل رافديت</h3>
       <label class="switch"><span>المطابقة التلقائية وإشعار الأطراف عند كل نشر</span><input type="checkbox" id="ga" ${s.agentAutoMatch !== false ? "checked" : ""}><i></i></label>
       <label class="switch"><span>السماح للوكيل بمراسلة الأطراف نيابةً عن العضو</span><input type="checkbox" id="gs" ${s.agentAllowSend !== false ? "checked" : ""}><i></i></label>
       <label class="switch"><span>السماح للوكيل بتسجيل الأعضاء بالحوار</span><input type="checkbox" id="gr2" ${s.agentAllowRegister !== false ? "checked" : ""}><i></i></label>
@@ -1158,7 +1207,7 @@ export function installB2B(K) {
       <button class="btn big primary" id="gsave">${icon("check")}<span>حفظ</span></button></div>`);
     $("#gsave").onclick = async () => {
       const ref = $("#gr").value.split("\n").map(x => x.split("|").map(y => y.trim())).filter(x => x[0] && x[1]).map(([variety, min, max, unit]) => ({ variety, min: +min || 0, max: +max || +min || 0, unit: unit || "د.ع/كغم" }));
-      Object.assign(s, { agentAllowSend: $("#gs").checked, agentAllowRegister: $("#gr2").checked, agentMaxContacts: Math.max(1, Math.min(50, +$("#gm").value || 10)), agentAutoMatch: $("#ga").checked, agentEndpoint: $("#ge").value.trim(), marketRef: ref, marketRefDate: $("#gd").value.trim() });
+      Object.assign(s, { showDetails: $("#gdet").checked, shopEnabled: $("#gshop").checked, agentAllowSend: $("#gs").checked, agentAllowRegister: $("#gr2").checked, agentMaxContacts: Math.max(1, Math.min(50, +$("#gm").value || 10)), agentAutoMatch: $("#ga").checked, agentEndpoint: $("#ge").value.trim(), marketRef: ref, marketRefDate: $("#gd").value.trim() });
       await db.saveSettings(s); S.settings = s; toast("حُفظت الإعدادات");
     };
   };
@@ -1216,12 +1265,82 @@ export function installB2B(K) {
       try { const reg = await navigator.serviceWorker?.ready; reg ? reg.showNotification("رافديت RAFDATE", { body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", dir: "rtl", lang: "ar", tag: "rafdate" }) : new Notification("رافديت RAFDATE", { body, icon: "icons/icon-192.png" }); } catch {}
     }
     lastUnread = total;
+    if (S.user?.isAdmin || can("contacts")) {
+      const n = (await db.cFind("contactRequests", "status", "==", "new").catch(() => [])).length;
+      $$(".adm-tabs a[href='#/admin/requests'] span").forEach(sp => { sp.textContent = "طلبات الزوار والصفقات" + (n ? ` (${ar(n)})` : ""); });
+      if (lastReq >= 0 && n > lastReq) {
+        toast(`وصل ${ar(n - lastReq)} طلب زائر جديد`, "ok"); vibrate([60, 40, 60]);
+        if ("Notification" in window && Notification.permission === "granted") {
+          try { const reg = await navigator.serviceWorker?.ready; const o = { body: "طلب جديد لرقم بائع أو عنوانه، افتح «طلبات الزوار».", icon: "icons/icon-192.png", dir: "rtl", lang: "ar", tag: "rafdate-req" }; reg ? reg.showNotification("رافديت — طلب زائر جديد", o) : new Notification("رافديت — طلب زائر جديد", o); } catch {}
+        }
+      }
+      lastReq = n;
+    }
   };
+  let lastReq = -1;
   ACT.enableNotif = async () => {
     if (!("Notification" in window)) return toast(isEN() ? "This browser doesn't support notifications" : "هذا المتصفح لا يدعم التنبيهات", "err");
     const r = await Notification.requestPermission();
     toast(r === "granted" ? (isEN() ? "Notifications enabled on this device" : "فُعّلت التنبيهات على هذا الجهاز") : (isEN() ? "Notifications were not allowed" : "لم يُسمح بالتنبيهات"), r === "granted" ? "ok" : "err");
     R.account();
+  };
+
+  ["shop", "cats", "cat", "p", "cart", "checkout", "search", "favs", "seller", "seller/new", "orders", "order", "success"].forEach(k => {
+    const f = R[k]; if (f) R[k] = (...a) => (shopOn() ? f(...a) : (location.hash = "#/market"));
+  });
+  ACT.closeSheet = () => closeSheet();
+
+  // ================= النشر نيابةً عن بائع (بالهاتف) =================
+  R["admin/newseller"] = async () => {
+    if (!S.user?.isAdmin) return (location.hash = "#/");
+    K.admShell("newseller", `<div class="skel"></div>`);
+    const ms = (await db.cFind("members").catch(() => [])).filter(m => m.status !== "suspended").sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
+    let image = "";
+    K.admShell("newseller", `<div class="card form" id="nf"><h3>${icon("plus")} نشر عرض نيابةً عن بائع</h3>
+      <p class="hint">${icon("info")} لأصحاب البساتين الذين يتصلون بالهاتف ولا يستخدمون التطبيق. يُحفظ البائع في الأعضاء موثّقًا، وتبقى بياناته خاصة بالإدارة.</p>
+      <label class="fld"><span>البائع</span><select id="ns"><option value="">+ بائع جديد</option>${ms.map(m => `<option value="${esc(m.id)}">${esc(m.name)} — ${esc(m.gov || "")}</option>`).join("")}</select></label>
+      <div id="nnew">
+        <label class="fld"><span>الاسم الكامل</span><input id="nn"></label>
+        <label class="fld"><span>رقم الموبايل</span><input id="np" inputmode="tel" dir="ltr" placeholder="07XX XXX XXXX"><small class="err" id="npe"></small></label>
+        <div class="row gap"><label class="fld"><span>المحافظة</span><select id="ng"><option value="">—</option>${opt(GOVERNORATES, "")}</select></label><label class="fld"><span>القضاء</span><input id="nd"></label></div>
+        <div class="row gap"><label class="fld"><span>الناحية</span><input id="nh"></label><label class="fld"><span>عدد النخيل</span><input id="npa" type="number" inputmode="numeric" min="0"></label></div>
+      </div>
+      <h4>العرض</h4>
+      <div class="row gap"><label class="fld"><span>${t("الفئة")}</span><select id="nc">${opt(CATS.map(c => [c.id, c.ar]), "dates", x => x[1])}</select></label><label class="fld"><span>${t("الصنف")}</span><select id="nv"><option value="">—</option>${opt(VARIETIES.map(v => v.ar), "")}</select></label></div>
+      <div class="row gap"><label class="fld"><span>${t("الكمية")}</span><input id="nq" type="number" inputmode="decimal" min="0"></label><label class="fld sm"><span>&nbsp;</span><select id="nu">${opt(["طن", "كغم"], "طن")}</select></label></div>
+      <div class="row gap"><label class="fld"><span>${t("السعر")} (${t("اختياري")})</span><input id="npr" type="number" inputmode="decimal" min="0"></label><label class="fld sm"><span>&nbsp;</span><select id="npu">${opt(["د.ع/كغم", "د.ع/طن", "$/طن"], "د.ع/كغم")}</select></label></div>
+      <label class="fld"><span>${t("موعد التوفر / التسليم")}</span><input id="nw"></label>
+      <label class="fld"><span>${t("ملاحظات")}</span><textarea id="nx" rows="2"></textarea></label>
+      <div class="imgpick"><div class="prev" id="nprev">${productArt("barhi", false)}</div><label class="btn ghost">${icon("image")}<span>صورة البضاعة (إلزامية)</span><input type="file" accept="image/*" id="nimg" hidden></label></div>
+      <button class="btn big primary" id="nsave">${icon("check")}<span>حفظ ونشر</span></button></div>`);
+    $("#ns").onchange = () => { $("#nnew").hidden = !!$("#ns").value; };
+    $("#nimg").onchange = async e => { const f = e.target.files[0]; if (!f) return; image = await compressImage(f, 900); $("#nprev").innerHTML = `<img src="${image}">`; };
+    $("#nsave").onclick = async () => {
+      const v = id => $("#" + id).value.trim(), sel = v("ns"), now = Date.now();
+      let uid = sel, gov = ms.find(m => m.id === sel)?.gov || "";
+      if (!sel) {
+        if (v("nn").length < 3) return toast("اكتب اسم البائع", "err");
+        const pe = phoneError(v("np")); if (pe) { $("#npe").textContent = pe; return; }
+        if (!v("ng")) return toast("اختر المحافظة", "err");
+        gov = v("ng");
+      }
+      if (!v("nv") && $("#nc").value === "dates") return toast("اختر الصنف", "err");
+      if (!+v("nq")) return toast("اكتب الكمية", "err");
+      if (!image) return toast("أضف صورة البضاعة", "err");
+      const b = $("#nsave"); b.disabled = true;
+      try {
+        if (!sel) {
+          uid = "adm_" + now.toString(36) + Math.random().toString(36).slice(2, 6);
+          await db.cSet("members", uid, { type: "producer", name: v("nn"), gov, district: v("nd"), nahiya: v("nh"), country: "العراق", palms: +v("npa") || 0, varieties: v("nv") ? [v("nv")] : [],
+            status: "active", verified: true, via: "admin", createdAt: now, updatedAt: now, consentAt: now }, false);
+          await db.cSet("private", uid, { contactName: v("nn"), phone: normPhone(v("np")), address: [gov, v("nd"), v("nh")].filter(Boolean).join(" / "), updatedAt: now }, false);
+        }
+        const l = await db.cAdd("listings", { kind: "offer", category: $("#nc").value, variety: v("nv"), qty: +v("nq"), unit: v("nu"), price: +v("npr") || 0, priceUnit: v("npu"),
+          scope: "local", gov, country: "العراق", contract: "spot", when: v("nw"), specs: "", packaging: "", audience: [], notes: maskContacts(v("nx")), image,
+          uid, ownerName: "", ownerType: "", status: "active", via: "admin", createdAt: now, updatedAt: now });
+        toast("نُشر العرض"); confetti(); location.hash = "#/l/" + l.id;
+      } catch (e) { console.error(e); toast("تعذّر الحفظ. تأكد من نشر قواعد قاعدة البيانات الجديدة.", "err"); b.disabled = false; }
+    };
   };
 
   // ================= عن رافديت =================
