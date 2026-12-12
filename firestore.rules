@@ -38,7 +38,18 @@ service cloud.firestore {
                     || (isSeller() && resource.data.sellerId == request.auth.uid
                         && request.resource.data.sellerId == request.auth.uid
                         && request.resource.data.status == 'pending' && request.resource.data.featured == false)
-                    || (signed() && onlyKeys(['rating', 'ratingCount', 'sold']));
+                    // التقييم: لا يغيّره إلا من كتب رأيًا فعلًا، وفي حدود ١–٥، وبعدد لا يتجاوز السابق بأكثر من واحد
+                    || (signed() && onlyKeys(['rating', 'ratingCount'])
+                        && exists(/databases/$(database)/documents/products/$(id)/reviews/$(request.auth.uid))
+                        && request.resource.data.rating is number
+                        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+                        && request.resource.data.ratingCount is int && request.resource.data.ratingCount >= 1
+                        && request.resource.data.ratingCount <= resource.data.get('ratingCount', 0) + 1)
+                    // عدد المبيعات: يزيد فقط، وبما لا يتجاوز ١٠٠ في الطلب الواحد
+                    || (signed() && onlyKeys(['sold'])
+                        && request.resource.data.sold is int
+                        && request.resource.data.sold > resource.data.get('sold', 0)
+                        && request.resource.data.sold <= resource.data.get('sold', 0) + 100);
       allow delete: if isAdmin() || (signed() && resource.data.sellerId == request.auth.uid);
 
       match /reviews/{uid} {
@@ -127,9 +138,20 @@ service cloud.firestore {
     // الإحصائية العامة أعلى المنصة: يقرؤها الجميع، وتُصحَّح تلقائيًّا كلما فتح المدير لوحته
     match /stats/{id} {
       allow read: if true;
-      allow write: if isAdmin()
-                   || (signed() && id == 'public'
-                       && request.resource.data.keys().hasOnly(['orchards', 'palms', 'vars', 'purchases', 'id', 'updatedAt']));
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+                   // موظف جهات الاتصال يحدّث عدد الصفقات المنجزة فقط
+                   || (id == 'public' && staffHas('contacts') && onlyKeys(['purchases', 'updatedAt'])
+                       && request.resource.data.purchases is int && request.resource.data.purchases >= 0)
+                   // العضو المنتج يعدّل أعداد بستانه: بستان واحد زيادة أو نقصًا، وتغيّر محدود في النخيل
+                   || (id == 'public' && google()
+                       && exists(/databases/$(database)/documents/members/$(request.auth.uid))
+                       && onlyKeys(['orchards', 'palms', 'vars'])
+                       && request.resource.data.orchards is number
+                       && request.resource.data.orchards - resource.data.get('orchards', 0) <= 1
+                       && request.resource.data.orchards - resource.data.get('orchards', 0) >= -1
+                       && request.resource.data.palms is number
+                       && math.abs(request.resource.data.palms - resource.data.get('palms', 0)) <= 20000);
     }
     // عروض البيع وطلبات الشراء
     match /listings/{id} {
