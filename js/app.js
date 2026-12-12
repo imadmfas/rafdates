@@ -1,9 +1,9 @@
-import { initDB, db, DEMO, DEVICE_ID } from "./db.js?v=5";
-import { STORE, ADMINS, GUEST_MODE } from "./config.js?v=5";
-import { CATEGORIES, GOVERNORATES, ORDER_STATUSES, CANCELLED } from "./data.js?v=5";
-import { icon, logo, productArt, desertScene } from "./art.js?v=5";
-import { t, setLang, isEN } from "./i18n.js?v=5";
-import { installB2B } from "./b2b.js?v=5";
+import { initDB, db, DEMO, DEVICE_ID } from "./db.js?v=6";
+import { STORE, ADMINS, GUEST_MODE } from "./config.js?v=6";
+import { CATEGORIES, GOVERNORATES, ORDER_STATUSES, CANCELLED } from "./data.js?v=6";
+import { icon, logo, productArt, desertScene } from "./art.js?v=6";
+import { t, setLang, isEN } from "./i18n.js?v=6";
+import { installB2B } from "./b2b.js?v=6";
 
 // ================= أدوات عامة =================
 const $ = (s, r = document) => r.querySelector(s);
@@ -208,7 +208,7 @@ function phoneGate() {
   const p = S.profile || {};
   $("#app").innerHTML = `
   <section class="gate">
-    <div class="gate-top">${logo(70)}<h1>أهلًا بك في ${STORE.name}</h1><p>خطوة أخيرة: رقم موبايلك ليتواصل معك المندوب عند التوصيل</p></div>
+    <div class="gate-top">${logo(70)}<h1>أهلًا بك في ${STORE.name}</h1><p>خطوة أخيرة: رقم موبايلك ليتواصل معك فريق رافديت. يبقى رقمك محفوظًا لدى الإدارة وحدها.</p></div>
     <div class="card form">
       <label class="fld"><span>الاسم الكامل</span><input id="gn" value="${esc(p.name || S.user.name)}" autocomplete="name"></label>
       <label class="fld"><span>رقم الموبايل العراقي</span>
@@ -711,7 +711,7 @@ R["seller/new"] = async params => {
 };
 
 // ================= لوحة الإدارة =================
-const ADM_TABS = [["", "chart", "الرئيسية"], ["members", "users", "الأعضاء"], ["listings", "tag", "العروض والطلبات"], ["threads", "chat", "المراسلات"], ["reports", "chart", "التقارير"], ["agent", "bot", "الوكيل"], ["staff", "shield", "الموظفون"], ["orders", "bag", "طلبات المتجر"], ["products", "box", "المنتجات"], ["sellers", "store", "البائعون"], ["users", "users", "الزبائن"], ["coupons", "tag", "الكوبونات"], ["settings", "settings", "الإعدادات"], ["devices", "shield", "الأجهزة"]];
+const ADM_TABS = [["", "chart", "الرئيسية"], ["requests", "phone", "طلبات الزوار"], ["members", "users", "الأعضاء"], ["listings", "tag", "العروض والطلبات"], ["threads", "chat", "المراسلات"], ["reports", "chart", "التقارير"], ["agent", "bot", "الوكيل"], ["staff", "shield", "الموظفون"], ["orders", "bag", "طلبات المتجر"], ["products", "box", "المنتجات"], ["sellers", "store", "البائعون"], ["users", "users", "الزبائن"], ["coupons", "tag", "الكوبونات"], ["settings", "settings", "الإعدادات"], ["devices", "shield", "الأجهزة"]];
 const admShell = (cur, body) => setView(`
   <div class="adm-head"><div class="row gap">${logo(40)}<div><b>${S.user.isAdmin ? "لوحة إدارة رافديت" : "لوحة الموظف — رافديت"}</b><small>${esc(S.user.isAdmin ? S.user.name : (S.staff?.name || ""))}</small></div></div>${S.user.isAdmin ? `<button class="iconbtn" data-act="logout" aria-label="خروج">${icon("logout")}</button>` : `<a class="iconbtn" href="#/" aria-label="المنصة">${icon("home")}</a>`}</div>
   <div class="adm-tabs">${(S.user.isAdmin ? ADM_TABS : ADM_TABS.filter(([k]) => (S.staffTabs || []).includes(k))).map(([k, ic, t]) => `<a href="#/admin${k ? "/" + k : ""}" class="${cur === k ? "on" : ""}">${icon(ic)}<span>${t}</span></a>`).join("")}</div>
@@ -983,7 +983,7 @@ async function boot() {
   applyPrefs();
   try { await initDB(); } catch (e) { console.error(e); $("#app").innerHTML = `<div class="empty"><h2>تعذّر الاتصال</h2><p>تحقق من الإنترنت ثم أعد المحاولة.</p><button class="btn big primary" onclick="location.reload()">إعادة المحاولة</button></div>`; return; }
   [S.settings, S.products] = await Promise.all([db.getSettings().catch(() => null), db.listProducts().catch(() => [])]);
-  S.settings ||= (await import("./data.js?v=5")).DEFAULT_SETTINGS;
+  S.settings ||= (await import("./data.js?v=6")).DEFAULT_SETTINGS;
   let first = true;
   db.onAuth(async u => {
     if (!u && GUEST_MODE) {

@@ -1,6 +1,6 @@
 // طبقة البيانات: Firebase عند توفر الإعدادات، وإلا وضع تجريبي محلي
-import { FIREBASE_CONFIG, ADMINS, MAX_ADMIN_DEVICES, DEMO_ADMIN_HASHES } from "./config.js?v=5";
-import { SEED_PRODUCTS, SEED_COUPONS, DEFAULT_SETTINGS } from "./data.js?v=5";
+import { FIREBASE_CONFIG, ADMINS, MAX_ADMIN_DEVICES, DEMO_ADMIN_HASHES } from "./config.js?v=6";
+import { SEED_PRODUCTS, SEED_COUPONS, DEFAULT_SETTINGS } from "./data.js?v=6";
 
 export const DEMO = !FIREBASE_CONFIG.apiKey;
 const V = "10.12.2";
@@ -100,6 +100,10 @@ function demoImpl() {
     async cAdd(col, data) { const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); return this.cSet(col, id, data, false); },
     async cPatch(col, id, data) { return this.cSet(col, id, data, true); },
     async cDel(col, id) { const c = get("c_" + col, {}); delete c[id]; set("c_" + col, c); },
+    async cInc(col, id, obj) {
+      const c = get("c_" + col, {}); const add = (t, o) => { for (const [k, v] of Object.entries(o)) { if (typeof v === "number") t[k] = (t[k] || 0) + v; else add(t[k] ||= {}, v); } return t; };
+      c[id] = add(c[id] || { id }, obj); set("c_" + col, c);
+    },
     async cFind(col, field, op, val) {
       const l = Object.values(get("c_" + col, {}));
       if (!field) return l;
@@ -212,6 +216,10 @@ async function fbImpl() {
     async cAdd(col, data) { const r = doc(collection(db, col)); await setDoc(r, { ...data, id: r.id }); return { ...data, id: r.id }; },
     cPatch: (col, id, data) => updateDoc(doc(db, col, id), data),
     cDel: (col, id) => deleteDoc(doc(db, col, id)),
+    cInc(col, id, obj) {
+      const conv = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" ? F.increment(v) : conv(v)]));
+      return setDoc(doc(db, col, id), conv(obj), { merge: true });
+    },
     cFind: (col, field, op, val) => list(field ? query(collection(db, col), where(field, op, val)) : collection(db, col)),
     async seed() {
       for (const p of SEED_PRODUCTS) await setDoc(doc(db, "products", p.id), { ...p, createdAt: Date.now() });

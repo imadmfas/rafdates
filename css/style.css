@@ -725,3 +725,24 @@ body:not(.no-nav) .composer { bottom: calc(var(--nav-h) + env(safe-area-inset-bo
 .vision { background: linear-gradient(135deg, var(--card), var(--sand)); text-align: center; }
 .withmic input { flex: 1; }
 .card.kvs:not(:has(.kv)) { display: none; }
+
+/* ===== تعديلات الشريك: عرض مختصر للزائر، أسئلة التسجيل، الإحصائية ===== */
+.lcard.bare .lbody h3 { margin: .2rem 0 .1rem; }
+.ldetail.bare h1 { margin-bottom: 1rem; }
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: -.4rem 1rem .8rem; position: relative; z-index: 2; }
+.stats.four small { font-size: .74rem; font-weight: 700; }
+.vcounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .45rem; margin-bottom: 1rem; }
+.vc { display: flex; align-items: center; gap: .45rem; padding: .25rem .6rem; border: 2px solid var(--line); border-radius: 16px; background: var(--card); font-weight: 700; }
+.vc:has(input:checked) { border-color: var(--palm); background: color-mix(in srgb, var(--palm) 10%, var(--card)); }
+.vc input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: var(--palm); flex: none; }
+.vc span { flex: 1; }
+.vc .vcn { width: 92px; min-height: 42px; text-align: center; flex: none; }
+.ynrow { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .5rem 0; border-bottom: 1px dashed var(--line); }
+.ynrow > span { font-weight: 700; flex: 1; }
+.ynrow .seg { margin: 0; width: 170px; flex: none; }
+.ynrow .seg button { min-height: 46px; }
+.seg.four { grid-template-columns: repeat(4, 1fr); }
+.seg.four button { min-height: 50px; font-size: .9rem; }
+.reqcard { display: flex; flex-direction: column; gap: .45rem; }
+.reqcard .btn.wide { margin-top: .3rem; }
+@media (max-width: 380px) { .stats.four small { font-size: .66rem; } .ynrow { flex-direction: column; align-items: stretch; } .ynrow .seg { width: 100%; } }
